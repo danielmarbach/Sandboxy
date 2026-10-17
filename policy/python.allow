@@ -1,0 +1,3 @@
+# PyPI for `uv pip install` / `pip install` in a venv. Discovered from sbx policy log, one at a time:
+pypi.org                  # simple index (round 1)
+files.pythonhosted.org    # wheel/sdist downloads (round 2)

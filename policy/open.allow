@@ -1,0 +1,3 @@
+# Default tier (NET=open): any public destination. The boundary is the VM, not the internet: no
+# credential is in the VM, and private.deny keeps the host and LAN out. Always applied with private.deny.
+**

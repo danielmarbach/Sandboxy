@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Web search from inside the sandbox without opening egress: Claude Code's WebSearch runs server-side at
+# Anthropic, so only api.anthropic.com (already allowed) is contacted. Usage: web-search "question"
+set -euo pipefail
+[ $# -ge 1 ] || { echo "usage: web-search \"question\"" >&2; exit 2; }
+printf 'Search the web and answer concisely with source URLs: %s\n' "$*" |
+  env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u GH_TOKEN \
+  claude -p --model "${WEB_SEARCH_MODEL:-claude-sonnet-5-5}" --allowedTools WebSearch \
+    --disallowedTools WebFetch Bash Edit Write Read Glob Grep

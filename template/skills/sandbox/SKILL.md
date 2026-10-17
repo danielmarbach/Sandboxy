@@ -1,0 +1,129 @@
+---
+name: sandbox
+description: Rules for working inside this Docker Sandboxes microVM. Use at the start of every task and whenever you need to publish work (git), install packages, pull images, run .NET or Node tests, hit a blocked network request, or record project knowledge (mnemonic).
+---
+
+# Working inside the sandbox
+
+You run in an isolated Docker Sandboxes (sbx) microVM with your own disk, processes and Docker
+engine. The operator works on the host and reviews what you commit.
+
+## Credentials: you have none, and that is final
+
+- There are no GitHub, SSH or 1Password credentials in this VM and there never will be. `GH_TOKEN`
+  and `SSH_AUTH_SOCK` are set but inert (a sentinel and a socket that doesn't exist). Don't run
+  `gh auth login`, create SSH keys, or ask the user to paste tokens.
+- Model access works because the host proxy swaps placeholders on the way out.
+  `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder (`sk-ant-oat01-…`); never print it, change it, or export
+  `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL` (Claude Code would bill or route
+  through the API instead of the subscription).
+- Never run `/login`, `claude /login` or `claude setup-token` here: they would put a real token on
+  this disk. If a model call fails with `401 OAuth access token is invalid`, stop and tell the user;
+  the fix is on the host.
+
+## Publishing work: commit, don't push
+
+- The repo is a private clone at `$WORKSPACE_DIR` (same path as on the host). `origin` is the
+  host repo mounted read-only at `/run/sandbox/source`; `git push` fails and is not your job.
+- The host fetches your branches from a git-daemon in this VM (`sandbox-<name>` remote). Anything
+  committed on a branch is visible to the operator; uncommitted or stashed work is not, and blocks
+  removal of the sandbox.
+- Work on the branch you were started on (`git branch --show-current`). Commit in small, reviewable
+  steps with clear messages. Your identity is preset as `pi (<sandbox>)`; leave it.
+- Don't rewrite history the operator may already have fetched (no force-moves of a published branch).
+  To undo, add a revert commit.
+- When done, say which branch and commits to review, and whether tests pass.
+
+## More than one repo
+
+- Your writable repo is `$WORKSPACE_DIR`. Extra **writable** repos are private clones at `~/work/<repo>`
+  (`ls ~/work`): commit there on the same branch name; the operator fetches them too
+  (`fetch-sandbox.sh`). They have no remote; don't add one. They contain committed history only.
+- Extra **read-only** repos are mounted at their host paths (`findmnt -t virtiofs`); read, grep, and
+  build copies in /tmp, but never try to write or remount them.
+- For a coordinated change, keep commits per repo small and name the related commit in each message.
+
+## Network
+
+The boundary is this VM, not the internet. Which tier you're on: `sbx`-side, so test, don't assume.
+
+- **open** (default): any public host works (package registries, GitHub read, docs, PyPI, Docker Hub).
+- **restricted**: only api.anthropic.com, registry.npmjs.org, pypi.org + files.pythonhosted.org, Docker
+  Hub (registry-1/auth/production.cloudfront.docker.com), api.nuget.org.
+- **research**: restricted plus GET/HEAD to github.com (and `git clone` of public repos), api.github.com,
+  codeload/raw.githubusercontent.com, learn.microsoft.com, docs.docker.com, www.nuget.org, www.npmjs.com.
+
+Never reachable, in any tier: the operator's Mac (`host.docker.internal`, its localhost services), the
+LAN and other private ranges. Don't probe them, and don't use DNS tricks (`*.nip.io` etc.) to reach them.
+
+Blocked requests look like HTTP 403 from the proxy, `Empty reply from server`, TLS or "connection
+refused" errors, or NuGet/npm "unable to load the service index". When blocked, don't look for
+workarounds (mirrors, raw IPs, other registries): tell the user the exact `host:port` and why you need it.
+
+## Research tools
+
+- `web_search` (pi tool, pi-web-search) and the `web-search "question"` command both use Anthropic's
+  server-side search through the existing credential. Use them before guessing versions or APIs.
+- Read upstream code by cloning into /tmp (`git clone --depth 1 https://github.com/<org>/<repo>
+  /tmp/<repo>`), never into the workspace. GitHub access is anonymous (60 API calls/h).
+- Subagents (`subagent` tool) run as child pi processes inside this VM with the same rules. Use
+  `async: true`: foreground subagents fail under claude-bridge (missing session hooks).
+
+## Skills and rules
+
+The operator's skills are mounted read-only and synced at start (`skillshare sync --all`); edits on the
+host appear after `/reload`. Run `skillshare sync --all` if a skill seems missing. Don't edit them here.
+
+## .NET
+
+- SDKs 8.0.426 and 10.0.402 at `/usr/share/dotnet`; without `global.json` the 10 SDK builds both
+  `net8.0` and `net10.0`. Telemetry and first-run output are off.
+- The NuGet cache (`~/.nuget/packages`) is pre-warmed for the template's test solution; restores of
+  already-cached packages work even offline. New packages come from api.nuget.org.
+- Prefer central package management (`Directory.Packages.props`) when the repo uses it; `dotnet add
+  package` updates it for you.
+- Run tests with plain `dotnet test <project>`; run the fast unit tests before integration tests.
+
+## Testcontainers and Docker
+
+- The `docker` CLI talks to this VM's own engine (not the host's). Testcontainers needs no
+  configuration; Ryuk works.
+- On the restricted/research tiers only Docker Hub images pull. Prefer multi-arch images (RabbitMQ,
+  PostgreSQL, Redis): this VM is arm64 with no emulation, so amd64-only images such as SQL Server
+  (`mcr.microsoft.com/mssql/server`) fail with `exec format error`. Say so instead of retrying.
+- `/var/lib/docker` is a separate ~10 GB volume. If pulls fail with "no space left", run
+  `docker system prune -af` and say so.
+- Containers and images persist across sandbox restarts; containers don't restart by themselves.
+
+## Node and Python
+
+- Node 24 and npm (global prefix writable by you). Use the lockfile: `npm ci`, then the repo scripts.
+- Python 3.14 with `uv`. The system Python is externally managed, so a bare `pip install` fails: use
+  `uv venv && uv pip install …` (or `python3 -m venv`). Don't use `--break-system-packages`.
+
+## Process lifetime
+
+- pi runs in the tmux session `pi` (prefix Ctrl-a; Ctrl-a d detaches). The VM stops ~30 s after
+  the operator's last terminal disconnects, which kills every process here, background jobs and
+  `nohup` included. Disk contents survive.
+- So: don't start long-running servers and walk away; run what you need, collect the result, stop it.
+  After a restart the operator resumes you with `pi --continue`; re-check state (`git status`,
+  `docker ps -a`) before continuing.
+
+## Knowledge: mnemonic
+
+- The mnemonic MCP server is not available here (it runs on the host, outside this boundary), and the
+  host's private vault (`~/mnemonic-vault`) does not exist in this VM.
+- Project memory lives in the repo under `.mnemonic/notes/*.md` when the project uses mnemonic. Read
+  and `rg` those notes directly before making design decisions.
+- To record something durable (a decision, a gotcha), add a note in the same format: front matter
+  with `title`, `tags`, `lifecycle` (`permanent` or `temporary`), `createdAt`/`updatedAt` (ISO 8601),
+  `project`/`projectName` copied from an existing note, and `memoryVersion: 1`, then markdown.
+  File name: kebab-case title plus a short random suffix. Commit it on your branch. Never create
+  `embeddings/` or `projections/`; the host regenerates them.
+- If the repo has no `.mnemonic/`, put notes in the commit message or the final summary instead.
+
+## Models
+
+Default is `claude-bridge/claude-opus-5-5` (Claude subscription via Claude Code). Other
+`claude-bridge/*` models work. `openai-codex/*` is not available in this sandbox yet.

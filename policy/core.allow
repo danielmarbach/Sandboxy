@@ -1,0 +1,4 @@
+# Model inference. Claude Code (spawned by pi-claude-bridge) sends the CLAUDE_CODE_OAUTH_TOKEN
+# placeholder here; the sbx proxy swaps in the real token for this host only. A credential's inject
+# host is NOT implicitly allowed (sbx docs), so it must be listed. Seen in log: allowed, count per turn.
+api.anthropic.com

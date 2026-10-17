@@ -1,0 +1,13 @@
+# Opt-in research tier (RESEARCH=1 sbx-pi-new …). Columns: host [methods] [path-glob].
+# Read-only by construction: GET/HEAD everywhere, plus the one POST git needs to *fetch*. No credential
+# exists in the VM, so even an allowed push would fail auth (verified: "could not read Username").
+# Web search needs no entry: `web-search` runs Claude Code's server-side WebSearch via api.anthropic.com.
+github.com                   GET,HEAD                       # repo pages, READMEs, issues, releases
+github.com                   POST     /**/git-upload-pack   # git clone/fetch (smart HTTP); push = receive-pack stays denied
+api.github.com               GET,HEAD                       # REST reads; anonymous limit 60 req/h, search 10/min
+codeload.github.com          GET,HEAD                       # archive tarballs/zips (discovered via sbx policy log)
+raw.githubusercontent.com    GET,HEAD                       # raw files
+learn.microsoft.com          GET,HEAD                       # .NET / Azure docs (verified: GET 200, POST 403)
+docs.docker.com              GET,HEAD                       # Docker / sbx docs
+www.nuget.org                GET,HEAD                       # package pages
+www.npmjs.com                GET,HEAD                       # package pages

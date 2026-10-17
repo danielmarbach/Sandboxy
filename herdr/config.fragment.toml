@@ -1,0 +1,6 @@
+# Append to ~/.config/herdr/config.toml (sbx sandbox panes).
+[session]
+# Re-run each pane's reported resume argv (`sbx-pi-resume <name>`) after a server restart/reboot.
+resume_agents_on_restore = true
+# Each resume boots a microVM; stagger them so N sandboxes don't cold-start at once.
+startup_per_agent_delay_ms = 3000

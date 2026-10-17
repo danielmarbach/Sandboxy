@@ -1,0 +1,89 @@
+# Architecture
+
+## Goal
+
+Let a coding agent run "normally" (its extensions, skills, subagents, web research, Docker) while it can
+only damage its own VM. The boundary is the microVM, not the user inside it: the agent is root in its VM
+by design.
+
+## Pieces
+
+```
+host (macOS, GUI login)
+├─ Herdr server ── one pane per sandbox ── `sbx exec -it <name> pi-session`
+│                                           └─ follower: republishes the pane's agent state
+├─ sbx daemon ── per-sandbox network policy, credential proxy, git daemon port
+├─ your repos (main checkouts) ◀── git fetch sandbox-<name>
+└─ sbx-task / sbx-done / rm-sandbox  (you, or an agent on the host using skills/operator)
+
+microVM <name>   (template pi-base or pi-dotnet, kit pi-sandbox)
+├─ tmux session "pi" ── pi (+ pi-claude-bridge → Claude Code)
+├─ clone of the primary repo at its host path   (private; host fetches from its git daemon)
+├─ ~/work/<repo> clones of --work repos    (seeded and returned as git bundles over sbx exec)
+├─ read-only mounts: --read repos, the skills source
+└─ its own Docker engine (Testcontainers)
+```
+
+## One pi per sandbox
+
+Local sbx can't attach to a running process, so a second terminal would start a second pi on the same
+session files. The image's `pi-session` keeps exactly one pi in a tmux session: the first client starts
+it, later clients attach. tmux uses `Ctrl-a` because Herdr owns `Ctrl-b`.
+
+A VM stops about 30 seconds after its last `sbx exec`/`sbx run` client leaves. The Herdr pane is that
+client, so pi lives as long as its pane. Disk contents survive stops and reboots; `pi --continue`
+resumes the conversation.
+
+## Getting work out
+
+The primary repo uses sbx **clone mode**: the VM gets a private clone of the host checkout (read-only
+source mount), and sbx publishes a git daemon on a host port as remote `sandbox-<name>`. The host fetches;
+fetched branches are mirrored to `refs/sandboxes/<name>/*`, which survive stop and removal.
+
+Nothing in the VM can push: no GitHub token, no SSH agent, no credential helper. `sbx-done` brings the
+work to GitHub from the host: it recreates the agent's commits with your identity, signs them if
+configured ([signing](signing.md)), and pushes or merges with your own credentials.
+
+## More than one repo
+
+Clone mode covers only the primary repo, and an extra path passed to `sbx create` without `:ro` is
+mounted read-write onto the host. So there are three shapes:
+
+| Need | How |
+|---|---|
+| Research across repos | `--read <repo>` (`READ_REPOS`): a live read-only mount at the host path. Untracked files such as `.env` are readable, so choose these repos with care. |
+| One agent, coordinated change | `--work <repo>` (`WORK_REPOS`): the host bundles the committed history and streams it into `~/work/<repo>`; `sbx-done` and `fetch-sandbox.sh` stream the branches back. No host mount, no untracked files. |
+| Independent agents per repo | One sandbox and Herdr pane per repo. Sandboxes can't reach each other; coordinate from the host, e.g. `herdr agent prompt <pane> "…" --wait`. |
+
+## Credentials
+
+The Claude subscription token lives in the sbx secret store on the host. The VM gets the placeholder
+`sk-ant-oat01-…` in `CLAUDE_CODE_OAUTH_TOKEN`; the sbx proxy replaces it with the real token on requests
+to `api.anthropic.com`. pi talks to Claude through pi-claude-bridge, which runs Claude Code inside the
+VM. pi-web-search reuses the same placeholder through pi's `anthropic` provider.
+
+The sandboxes run the repo's own kit `kits/pi-sandbox` instead of sbx's built-in `shell` agent. The
+`shell` agent exports placeholder variables for many services (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+`GH_TOKEN`, …), which hijack Claude Code and confuse pi's model choice. Our kit declares no
+credentials.
+
+## Network
+
+The global sbx policy is deny-all. Each sandbox gets rules at creation, from files in `policy/`:
+
+| Tier (`NET=`) | Allows |
+|---|---|
+| `open` (default) | Any public host (`**`) |
+| `restricted` | Only package registries and API hosts the template needs, each discovered from the policy log |
+| `research` | `restricted` plus read-only documentation and GitHub (GET/HEAD, `git-upload-pack`) |
+
+`policy/private.deny` applies to every tier and wins over `**`: loopback, RFC 1918, link-local, CGNAT,
+IPv6 private ranges, `host.docker.internal`. The aim is to protect the host and the LAN, not to police
+the internet. One gap remains: [DNS rebinding](security.md#dns-rebinding).
+
+## Skills
+
+- `template/skills/sandbox` is baked into the image and tells the agent how its world works: no
+  credentials, commit don't push, which network tier it's on, how processes end.
+- `skills/operator` is for an agent on the host that creates, reviews, merges and removes sandboxes.
+- Your own skills can be mounted read-only from a skillshare source (`SKILLSHARE_SOURCE`); `pi-session` syncs them on start, and edits on the host are live.

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Start or attach the sandbox's single pi session (tmux session "pi").
+# Usage: pi-session [pi args...]   e.g. pi-session --continue
+# Attaching never starts a second pi; args only apply when the session is created.
+set -euo pipefail
+
+cd "${WORKSPACE_DIR:-$HOME/workspace}"
+
+if tmux has-session -t pi 2>/dev/null; then
+  exec tmux attach-session -t pi
+fi
+
+# The operator's skillshare source is mounted read-only at the host path; skills are symlinked, so edits
+# on the host are live, but new/removed skills and copied extras (AGENTS.md) need a sync.
+if [ -n "${SKILLSHARE_SOURCE:-}" ] && [ -d "$SKILLSHARE_SOURCE" ]; then
+  mkdir -p "$HOME/.config/skillshare"
+  cat > "$HOME/.config/skillshare/config.yaml" <<EOF
+source: $SKILLSHARE_SOURCE
+mode: merge
+targets:
+  pi:
+    skills:
+      path: $HOME/.pi/agent/skills
+extras:
+  - name: rules
+    source: $SKILLSHARE_SOURCE/extras/rules
+    targets:
+      - path: $HOME/.pi/agent
+        mode: copy
+ignore:
+  - "**/.DS_Store"
+  - "**/.git/**"
+EOF
+  skillshare sync --all >/dev/null 2>&1 || echo "warning: skillshare sync failed; run 'skillshare sync --all'" >&2
+fi
+
+# sbx exports sentinels for some services. An exported ANTHROPIC_API_KEY/AUTH_TOKEN/BASE_URL makes
+# Claude Code bill or route via the API instead of CLAUDE_CODE_OAUTH_TOKEN (pi-claude-bridge #107).
+unset_vars=(ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL GH_TOKEN GITHUB_TOKEN
+            OPENAI_API_KEY GOOGLE_API_KEY MISTRAL_API_KEY NEBIUS_API_KEY OPENROUTER_API_KEY XAI_API_KEY)
+env_args=()
+for v in "${unset_vars[@]}"; do env_args+=(-u "$v"); done
+# Same placeholder for pi's own anthropic provider (pi-web-search); the proxy swaps it on api.anthropic.com.
+[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && env_args+=("ANTHROPIC_OAUTH_TOKEN=$CLAUDE_CODE_OAUTH_TOKEN")
+
+# Not PI_MODEL: pi exports that to every command its tools run, so it would leak the caller's model.
+# pi ignores settings.json defaultProvider/defaultModel for extension providers (claude-bridge) and
+# falls back to the first catalog model, so the sandbox's model is always passed explicitly.
+model=${SBX_PI_MODEL:-$(cat "$HOME/.pi/agent/sandbox-model" 2>/dev/null || echo claude-bridge/claude-opus-5-5)}
+
+cmd="env"
+for a in "${env_args[@]}"; do cmd+=" $(printf '%q' "$a")"; done
+cmd+=" pi --model $(printf '%q' "$model")"
+for a in "$@"; do cmd+=" $(printf '%q' "$a")"; done
+# Keep the pane open if pi dies so the error stays readable; `exit` closes it.
+cmd+="; echo; echo \"pi exited (\$?). Shell left open; run 'pi --continue' or exit.\"; exec bash"
+
+exec tmux new-session -s pi -c "$PWD" "$cmd"

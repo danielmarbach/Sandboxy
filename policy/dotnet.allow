@@ -1,0 +1,3 @@
+# NuGet v3 service index + flat container. Discovered: `dotnet add package Humanizer.Core` blocked on
+# api.nuget.org:443; with only this host allowed the restore succeeds (no CDN/OCSP host needed).
+api.nuget.org

@@ -1,0 +1,5 @@
+# Docker Hub pulls by the sandbox's private Docker engine (Testcontainers: rabbitmq, testcontainers/ryuk).
+# Discovered one at a time from `sbx policy log` while running tests/Integration.Tests:
+registry-1.docker.io                 # registry API (manifests); first blocked host
+auth.docker.io                       # bearer token for anonymous pulls; blocked on round 2
+production.cloudfront.docker.com     # blob/layer downloads (CloudFront, not CloudFlare); round 3

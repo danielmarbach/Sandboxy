@@ -1,0 +1,9 @@
+schemaVersion: "2"
+kind: sandbox
+name: pi-sandbox
+displayName: pi (sbx prototype)
+description: pi + pi-claude-bridge on the pi-base/pi-dotnet templates. Declares no credentials, so the VM gets no service sentinels; network rules come from policy/*.allow.
+sandbox:
+  image: docker.io/library/pi-dotnet-sbx:0.4.4
+  entrypoint:
+    - pi-session
