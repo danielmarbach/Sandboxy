@@ -30,8 +30,9 @@ Local sbx can't attach to a running process, so a second terminal would start a 
 session files. The image's `pi-session` keeps exactly one pi in a tmux session: the first client starts
 it, later clients attach. tmux uses `Ctrl-a` because Herdr owns `Ctrl-b`.
 
-A VM stops about 30 seconds after its last `sbx exec`/`sbx run` client leaves. The Herdr pane is that
-client, so pi lives as long as its pane. Disk contents survive stops and reboots; `pi --continue`
+A VM stops about 30 seconds after its last `sbx exec`/`sbx run` client leaves, unless it was switched
+to detached mode ([operations](operations.md#running-on-an-always-on-host)). The Herdr pane is that
+client, so by default pi lives as long as its pane. Disk contents survive stops and reboots; `pi --continue`
 resumes the conversation.
 
 ## Getting work out

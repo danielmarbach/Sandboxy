@@ -28,8 +28,22 @@ re-check after upgrading.
 ## Lifecycle
 
 - A sandbox **auto-stops about 30 seconds after its last `sbx run`/`sbx exec` client disconnects**,
-  killing every process inside (background jobs and `nohup` included). There's no setting to turn it
-  off. "Sandboxes persist" holds for disk, not processes.
+  killing every process inside (background jobs and `nohup` included). "Sandboxes persist" holds for
+  disk, not processes. A control sandbox created with our kit and left alone after one `sbx exec` was
+  stopped within a minute (v0.48.0).
+- There's no global setting, but **detached mode** turns it off per sandbox: `sbx run -d --name <name>`
+  works on an existing sandbox, running or stopped, and is permanent (recreate to undo). `sbx ls` shows
+  `running (detached)`. Verified over several minutes with no client: it stays up, survives an
+  `sbx exec` session ending, `sbx stop` still stops it, and `sbx exec` on the stopped sandbox starts it
+  detached again.
+- The `com.docker.sandbox/long-running@1` kit capability (v0.47) gives the same detached mode from the
+  kit, but only **v3 kits** can declare it: a v2 `spec.yaml` with `capabilities:` fails validation
+  (`field capabilities not found in type spec.specFileV2`). Building a v3 source kit from a directory
+  needs a buildx builder that can export OCI: Docker Desktop's default `docker` driver fails with
+  `OCI exporter is not supported for the docker driver`; a `docker buildx create --driver
+  docker-container --use` builder works (26 s for a two-line Dockerfile) and the result appears in
+  `sbx template ls` as `sbx-kit-src:<kit>-<hash>`. A container-driver builder can't see host Docker
+  images, so the kit's `FROM` must be pullable, which rules out our locally built templates.
 - Local sbx can't attach to a running process (`sbx attach` is cloud-only); hence tmux in the VM.
 - `sbx inspect <name>` doesn't exist. Use `sbx ls --json`, `sbx policy ls <name>`,
   `sbx template inspect`.

@@ -94,3 +94,41 @@ an expiry far in the future, so pi never tries to refresh it.
   local kit gets an empty credential file. Publishing the kit to a private OCI registry might work, but
   would need a registry and a second credential mechanism next to the Claude one.
 - A pasted access token: it expires after about ten days and needs manual rotation.
+
+## The official `pi` kit from sbx-kits-contrib, evaluated and not adopted
+
+**Decision:** keep `kits/pi-sandbox` and the `claude setup-token` custom secret. Re-evaluated on
+2026-10-18 against `docker/sbx-kits-contrib/pi` (image `docker.io/sbx/pi-image:latest`, sbx v0.48.0).
+
+**Why it doesn't apply here:** the official kit runs pi's own `anthropic` provider straight against
+`api.anthropic.com`. We talk to Claude through pi-claude-bridge, which runs Claude Code in the VM, and
+the official kit does nothing for that path. Worse for us, it declares the `anthropic` credential, so
+`ANTHROPIC_API_KEY=proxy-managed` is injected unconditionally, which is exactly what hijacks Claude
+Code under the bridge (see [sbx behaviour](sbx-behaviour.md#credentials)). Its own README documents the
+resulting opaque 401 when no credential is bound.
+
+**What it offers, and why each piece is out of reach or already covered:**
+- Its `claude setup-token` path is our setup step 3 with a different variable name, which `pi-session`
+  already maps. Equivalent, no gain.
+- Its `oauth:` block (host OAuth login from a `claude` sandbox, proxy-side refresh, no long-lived token)
+  needs the engine to materialize the credential file, which only happens for built-in and OCI-loaded
+  kits; local kits get an empty file. The v0.47 and v0.48 release notes don't lift that. Using it would
+  mean publishing our kit to a registry, and for the bridge the file would have to be Claude Code's,
+  not pi's. Whether the proxy's refresh flow matches how Claude Code refreshes is unverified.
+- The image is a subset of ours: rolling `latest` pi with nightly rebuilds, Node 22 from the template,
+  `pi` as entrypoint with no tmux, no Claude Code, .NET, tgrep, skillshare or warm NuGet cache.
+
+**The open question underneath:** bridge versus pi's native provider. Native would make the official
+auth path fully applicable and fix the bridge limitations listed in
+[sbx behaviour](sbx-behaviour.md#pi-and-pi-claude-bridge). `pi-session` already maps the placeholder
+to `ANTHROPIC_OAUTH_TOKEN`, so `anthropic/*` models work today if selected. The blocker is whether a
+subscription token may be used from a client other than Claude Code; Anthropic's plan documentation
+says limits are shared across Claude and Claude Code and says nothing about third-party clients.
+Verify before switching. If native is acceptable: publish the kit as OCI, add the `oauth:` block, drop
+the setup-token step.
+
+**Taken from the evaluation anyway:** the auto-stop can be switched off per sandbox. The
+`com.docker.sandbox/long-running@1` capability behind that needs a v3 kit, but `sbx run -d --name <name>`
+gives any existing sandbox the same detached mode. Both verified 2026-10-18 on a throwaway sandbox; it
+replaces the keepalive LaunchAgent. See [sbx behaviour](sbx-behaviour.md#lifecycle) and
+[operations](operations.md#running-on-an-always-on-host).

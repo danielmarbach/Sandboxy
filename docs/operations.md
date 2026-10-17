@@ -28,6 +28,10 @@ only apply when the sandbox is created.
 | Host sleep | Suspended | Kept |
 | `rm-sandbox.sh` | Gone | Commits archived on the host; the VM's disk is gone |
 
+A sandbox switched to detached mode (`sbx run -d --name <name>`, see [below](#running-on-an-always-on-host))
+keeps running in the `Ctrl-a d` and Herdr-restart rows too: the VM no longer stops when its last client
+leaves, so pi stays in its tmux session. A host reboot still stops it.
+
 After a resume, pi continues the last conversation (`pi --continue`). Work in progress inside the turn
 that was running, and any processes the agent had started, are lost.
 
@@ -50,9 +54,12 @@ restart by themselves.
   that Herdr's panes work even when you're attached remotely ([remote access](remote-access.md)).
 - **Keep it awake:** disable automatic sleep (display sleep doesn't matter).
 - **Firewall:** close the [DNS-rebinding gap](security.md#dns-rebinding).
-- **Optional keepalive:** a LaunchAgent per long-lived sandbox running `sbx exec <name> sleep infinity`
-  keeps pi alive across Herdr restarts. Without it, every Herdr restart means a resume and one turn
-  without prompt cache.
+- **Keep VMs alive across Herdr restarts:** `sbx run -d --name <name>` switches an existing sandbox
+  (running or stopped) to detached mode permanently; `sbx ls` shows `running (detached)`. It no longer
+  auto-stops when its last client leaves, `sbx stop` still stops it, and `sbx exec` on the stopped
+  sandbox starts it detached again. Verified on sbx v0.48.0 ([sbx behaviour](sbx-behaviour.md#lifecycle)).
+  Without it, every Herdr restart means a resume and one turn without prompt cache. Detached VMs hold
+  their memory until stopped, so count them in [sizing](#sizing).
 
 ## Sizing
 
