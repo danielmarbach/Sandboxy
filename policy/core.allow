@@ -2,3 +2,8 @@
 # placeholder here; the sbx proxy swaps in the real token for this host only. A credential's inject
 # host is NOT implicitly allowed (sbx docs), so it must be listed. Seen in log: allowed, count per turn.
 api.anthropic.com
+
+# pi's openai-codex models (ChatGPT subscription). pi sends the SBX_CODEX_TOKEN placeholder here
+# (HTTPS and WebSocket); the proxy swaps in the token from scripts/codex-secret.sh. Without that secret
+# nothing authenticates, so allowing the host is harmless.
+chatgpt.com

@@ -54,6 +54,13 @@ re-check after upgrading.
   Anthropic rejects the request. A stored `github` service secret injects your token on github.com for
   every sandbox.
 - `sbx secret ls` prints the first 6 and last 4 characters of stored values.
+- `set-custom --command <helper>` stores the command, not a value. The daemon runs it with a bare
+  environment from a fresh temporary directory, so use absolute paths, and keep the helper outside
+  anything a sandbox can mount. It runs once at registration to verify. Without `--refresh <duration>`
+  it resolves on demand; with it, the value is cached for that long.
+- Placeholders may contain dots, so a JWT-shaped placeholder (`<header>.<payload>.{rand}`) works.
+- The proxy swaps placeholders in WebSocket upgrade requests too (`101` with the placeholder, `401` with
+  a wrong token on `chatgpt.com`).
 - SSH agent forwarding is **on by default**. With it off, `SSH_AUTH_SOCK` is still exported in the VM,
   pointing at a socket that doesn't exist.
 
@@ -64,8 +71,8 @@ re-check after upgrading.
 - Mixins may not declare OAuth credentials ("only allowed on agent kits").
 - Local kits (directory or `.zip`) don't get OAuth credential files or token swapping: the daemon logs
   "could not load agent artifact … spec.yml: file does not exist" and leaves the credential file empty.
-  This works only for kits the daemon can reload by name (built-ins, OCI). See
-  [decisions](decisions.md#codex-subscription-blocked).
+  This works only for kits the daemon can reload by name (built-ins, OCI). A custom secret with
+  `--command` avoids kits altogether ([decisions](decisions.md#codex-subscription-through-a-refreshed-custom-secret)).
 - `-t <template>` overrides a kit's image, and kits work with `--clone`.
 
 ## Network policy

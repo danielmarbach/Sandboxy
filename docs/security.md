@@ -57,6 +57,9 @@ ranges to `policy/private.deny` as well.
 ## On the host
 
 - `sbx secret ls` prints the first 6 and last 4 characters of stored tokens; don't paste its output.
+- The Codex helper (`~/.local/libexec/sbx/codex-token`) and its login (`~/.config/sbx-codex`) live
+  outside the repo and every mount. Anything that can edit the helper runs code as you whenever sbx
+  resolves the secret, so keep both private to your user.
 - An agent on the host using `skills/operator` runs unsandboxed with your credentials, and so does
   anything that signs commits without a click ([signing](signing.md)). Keep host-side agents to operator
   work.

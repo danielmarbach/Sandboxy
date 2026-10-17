@@ -136,8 +136,11 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 - Verify a sandbox: `sbx exec <name> bash -c 'echo ${CLAUDE_CODE_OAUTH_TOKEN:0:13}'` shows only the
   placeholder prefix. Plan windows: run pi with `CLAUDE_BRIDGE_DEBUG=1` and read `rate_limit_event`
   (`five_hour`/`seven_day` utilization, `isUsingOverage`) in `~/.pi/agent/claude-bridge.log`.
-- Codex (`openai-codex/*`): `sbx secret set openai --oauth` + `scripts/codex-kit.sh` + `CODEX=1`. Blocked on
-  sbx 0.48: local kits don't get OAuth materialization or token swapping. See `docs/decisions.md`.
+- Codex (`openai-codex/*`, ChatGPT subscription): `scripts/codex-secret.sh`. First run: log in once with
+  `PI_CODING_AGENT_DIR=~/.config/sbx-codex pi` → `/login` (needs the user; never reuse their own pi
+  login, a refresh would log it out). Second run registers a `--command` custom secret for chatgpt.com.
+  401 from chatgpt.com: check `~/.local/libexec/sbx/codex-token` prints a token; re-run the script after
+  node/pi upgrades (absolute paths), then recreate sandboxes.
 
 ## Recovery
 

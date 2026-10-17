@@ -4,8 +4,8 @@
 # Env:   TEMPLATE      template ref        (default docker.io/library/pi-dotnet-sbx:$TEMPLATE_VERSION)
 #        SBX_CPUS      vCPUs per sandbox   (default 4)
 #        SBX_MEMORY    memory per sandbox  (default 8g)
-#        SBX_PI_MODEL      e.g. claude-bridge/claude-opus-5-5 or openai-codex/gpt-5.5 (default: template's)
-#        CODEX=1       use kits/pi-sandbox-codex (generate with scripts/codex-kit.sh) for openai-codex/* models
+#        SBX_PI_MODEL      e.g. claude-bridge/claude-opus-5-5 or openai-codex/gpt-5.5 (default: template's;
+#                      openai-codex/* needs scripts/codex-secret.sh)
 #        NET           network tier: open (default, any public host) | restricted | research
 #        SKILLSHARE_SOURCE  host skills source mounted read-only (default ~/.config/skillshare/skills if present)
 #        READ_REPOS    space-separated host paths mounted read-only at the same path (live, untracked files visible)
@@ -22,12 +22,8 @@ repo=$(cd "$2" && pwd)
 branch=${3:-}
 template=${TEMPLATE:-docker.io/library/pi-dotnet-sbx:$TEMPLATE_VERSION}
 # Our own sandbox kit instead of the built-in `shell` agent: it declares no service credentials, so the
-# VM gets no ANTHROPIC_API_KEY/OPENAI_API_KEY sentinels, and only agent kits may carry OAuth (Codex).
+# VM gets no ANTHROPIC_API_KEY/OPENAI_API_KEY sentinels.
 kit="$PROTO_ROOT/kits/pi-sandbox"
-if [ -n "${CODEX:-}" ]; then
-  kit="$PROTO_ROOT/kits/pi-sandbox-codex"
-  [ -f "$kit/spec.yaml" ] || die "missing $kit; run scripts/codex-kit.sh after: sbx secret set openai --oauth"
-fi
 
 require_sbx
 assert_no_agent_forwarding

@@ -43,6 +43,23 @@ for v in "${unset_vars[@]}"; do env_args+=(-u "$v"); done
 # Same placeholder for pi's own anthropic provider (pi-web-search); the proxy swaps it on api.anthropic.com.
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && env_args+=("ANTHROPIC_OAUTH_TOKEN=$CLAUDE_CODE_OAUTH_TOKEN")
 
+# The host's Codex custom secret (scripts/codex-secret.sh) gives this VM only a JWT-shaped placeholder;
+# the proxy swaps in a real token on chatgpt.com. A far expiry stops pi from refreshing it itself.
+if [ -n "${SBX_CODEX_TOKEN:-}" ]; then
+  python3 - "$SBX_CODEX_TOKEN" "$HOME/.pi/agent/auth.json" <<'EOF' || echo "warning: could not set up openai-codex login" >&2
+import base64, json, os, sys
+token, path = sys.argv[1], sys.argv[2]
+payload = token.split(".")[1]
+account = json.loads(base64.b64decode(payload + "=" * (-len(payload) % 4)))["https://api.openai.com/auth"]["chatgpt_account_id"]
+auth = json.load(open(path)) if os.path.exists(path) else {}
+auth["openai-codex"] = {"type": "oauth", "access": token, "refresh": "sbx-proxy-managed",
+                        "expires": 4102444800000, "accountId": account}
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    json.dump(auth, f, indent=2)
+EOF
+fi
+
 # Not PI_MODEL: pi exports that to every command its tools run, so it would leak the caller's model.
 # pi ignores settings.json defaultProvider/defaultModel for extension providers (claude-bridge) and
 # falls back to the first catalog model, so the sandbox's model is always passed explicitly.

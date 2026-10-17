@@ -132,7 +132,7 @@ else
 
   # The sandbox clones the host repo, so the branch above shows up there as origin/<branch>.
   cmd=()
-  for v in TEMPLATE SBX_CPUS SBX_MEMORY SBX_PI_MODEL CODEX NET RESEARCH SKILLSHARE_SOURCE READ_REPOS WORK_REPOS; do
+  for v in TEMPLATE SBX_CPUS SBX_MEMORY SBX_PI_MODEL NET RESEARCH SKILLSHARE_SOURCE READ_REPOS WORK_REPOS; do
     [ -n "${!v+x}" ] && cmd+=("$v=${!v}")
   done
   cmd+=(sbx-pi-new "$name" "$repo" "$branch")

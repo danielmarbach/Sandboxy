@@ -70,23 +70,27 @@ on the host. `sbx cp` leaves files the agent can't delete, so the scripts stream
 Code with a subscription OAuth token. The token stays on the host; the VM sees a placeholder. Check that
 this use fits your Claude plan's terms.
 
-## Codex subscription: blocked
+## Codex subscription through a refreshed custom secret
 
-**Goal:** also offer pi's `openai-codex/*` models through a ChatGPT subscription, with the same
-placeholder-and-proxy pattern.
+**Decision:** pi's `openai-codex/*` models use the same placeholder-and-proxy pattern as Claude.
+`scripts/codex-secret.sh` registers a custom secret for `chatgpt.com` whose value comes from a helper on
+the host (`--command`, cached with `--refresh 15m`). The helper runs
+`pi auth print-bearer-token --provider openai-codex` against a pi login used only by sandboxes, so pi
+itself refreshes the token. Inside the VM, `pi-session` turns the placeholder into pi's Codex login with
+an expiry far in the future, so pi never tries to refresh it.
 
-**What happens:** pi decodes the access token as a JWT on every request to read the ChatGPT account id,
-so a plain placeholder fails before any request is sent. The planned fix was a JWT-shaped placeholder
-carrying only the (non-secret) account id, declared as the OAuth sentinel of a kit that writes pi's
-`auth.json`. `scripts/codex-kit.sh` generates that kit (git-ignored, because it contains the account id).
+**Details that shaped it:**
+- pi reads the ChatGPT account id from the access token's JWT payload on every request, so the placeholder
+  is a JWT with the real account id (an identifier, not a secret) and a random "signature" from sbx's
+  `{rand}`. pi decodes it with `atob`, which rejects base64url's `-` and `_`; the script pads the payload
+  until its base64 contains neither.
+- The sandbox login is separate from your own pi or Codex login, because a refresh rotates the refresh
+  token and would log the other one out.
+- The proxy swaps the placeholder in pi's WebSocket upgrade as well as in plain HTTPS requests.
 
-**Why it's blocked:** sbx v0.48 only materializes OAuth credential files and swaps OAuth tokens for kits
-the daemon can reload by name: built-ins and OCI-published kits. A local kit gets an empty credential
-file, and a hand-written placeholder reaches `chatgpt.com` unswapped. Mixins may not declare OAuth at
-all.
-
-**Ways forward:**
-- Publish the kit to a private OCI registry.
-- Wait for sbx to support OAuth on local kits.
-- A fallback with a pasted access token via `set-custom` works in principle but needs manual rotation,
-  because those tokens expire after about ten days.
+**Rejected:**
+- An sbx kit with an OAuth credential (`sbx secret set openai --oauth`): sbx v0.48 only materializes OAuth
+  credential files and swaps OAuth tokens for kits the daemon can reload by name (built-ins, OCI). A
+  local kit gets an empty credential file. Publishing the kit to a private OCI registry might work, but
+  would need a registry and a second credential mechanism next to the Claude one.
+- A pasted access token: it expires after about ten days and needs manual rotation.

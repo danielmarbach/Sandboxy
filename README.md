@@ -17,8 +17,8 @@ sbx-done my-app-fix-retry                         # review, push / PR / merge as
   the .NET SDKs with a warm NuGet cache. The VM has its own Docker engine.
 - **Clone mode:** the agent works on a private clone of your repo. You fetch its commits from a git
   daemon in the VM; nothing in the VM can push.
-- **Credentials stay on the host.** The VM holds a placeholder token; the sbx proxy swaps in your Claude
-  subscription token for `api.anthropic.com` only.
+- **Credentials stay on the host.** The VM holds placeholder tokens; the sbx proxy swaps in your Claude
+  subscription token for `api.anthropic.com` and, optionally, a ChatGPT token for `chatgpt.com`.
 - **Network:** "protect the host, not the internet". Public hosts are open by default; the host, LAN and
   private ranges are denied. Stricter allowlist tiers exist.
 - **Herdr** on the host owns one pane per sandbox, shows each agent's state, and resumes them after a
@@ -64,6 +64,10 @@ Details: [architecture](docs/architecture.md) · [security](docs/security.md) ·
    Don't store `sbx secret set github` or `sbx secret set anthropic`; the scripts refuse to run if either
    exists ([why](docs/sbx-behaviour.md#credentials)).
 
+   Optional, for pi's `openai-codex/*` models on a ChatGPT subscription: run `scripts/codex-secret.sh`.
+   The first run asks you to log in once with a pi login reserved for sandboxes; the second registers the
+   secret ([how it works](docs/decisions.md#codex-subscription-through-a-refreshed-custom-secret)).
+
 4. Put the commands on your PATH and configure Herdr:
 
    ```sh
@@ -93,7 +97,7 @@ Environment knobs (`NET`, `SBX_PI_MODEL`, `SBX_MEMORY`, …) are listed at the t
 
 | Path | What |
 |---|---|
-| `scripts/` | Host commands: `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `codex-kit.sh` |
+| `scripts/` | Host commands: `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `codex-secret.sh` |
 | `template/` | Dockerfile (targets `pi-base`, `pi-dotnet`), `build.sh`, the in-VM launcher `bin/pi-session`, pi settings, tmux config, the workspace skill |
 | `kits/pi-sandbox/` | The sbx kit the sandboxes run (declares no credentials) |
 | `policy/` | Network allow/deny files, one reason per host |
@@ -116,8 +120,6 @@ Exact image ids are in `template/VERSIONS.txt` after a build.
 
 ## Known limitations
 
-- **Codex subscription models** don't work: sbx v0.48 doesn't give local kits OAuth credential files or
-  token swapping ([details](docs/decisions.md#codex-subscription-blocked)).
 - **SQL Server Testcontainers** on Apple Silicon: the image is amd64-only and the VM has no emulation.
   RabbitMQ, PostgreSQL and other multi-arch images work.
 - **Creating sandboxes from a plain SSH shell** fails because the CLI can't read the login keychain. Run

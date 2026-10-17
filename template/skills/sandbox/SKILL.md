@@ -126,4 +126,6 @@ host appear after `/reload`. Run `skillshare sync --all` if a skill seems missin
 ## Models
 
 Default is `claude-bridge/claude-opus-5-5` (Claude subscription via Claude Code). Other
-`claude-bridge/*` models work. `openai-codex/*` is not available in this sandbox yet.
+`claude-bridge/*` models work. `openai-codex/*` models (ChatGPT subscription) work when the operator has
+set them up; `~/.pi/agent/auth.json` then holds a placeholder login that the proxy completes. Never try
+to log in or refresh tokens yourself; a 401 means the operator's side needs attention.
