@@ -3,8 +3,9 @@
 Run [pi](https://pi.dev) coding agents in [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/)
 (`sbx`) microVMs on a Mac: one VM per task, driven from [Herdr](https://herdr.dev) panes, reachable from
 another machine. The agent works normally inside its VM (extensions, subagents, web research, Docker for
-Testcontainers) but can't touch the host: it has no GitHub, SSH or password-manager access, and its work
-comes back as git commits you review, rewrite as your own and push yourself.
+Testcontainers) but can't touch the host: it has no SSH or password-manager access and no credential that
+can push, and its work comes back as git commits you review, rewrite as your own and push yourself.
+Optionally it gets `gh` for PRs and issues through a per-sandbox token that dies with the sandbox.
 
 ```sh
 sbx-task --work ../shared-lib my-app fix/retry   # fetch, branch, create the VM, open a Herdr tab with pi
@@ -84,13 +85,17 @@ In a Herdr pane on the host:
 
 | Command | What it does |
 |---|---|
-| `sbx-task [--read <repo>]... [--work <repo>]... <repo> <branch>` | Clone or fetch the repo, prepare the branch from origin, create the sandbox, open a Herdr tab with pi. Again: focus that tab. |
+| `sbx-task [--read <repo>]... [--work <repo>]... [--gh] <repo> <branch>` | Clone or fetch the repo, prepare the branch from origin, create the sandbox, open a Herdr tab with pi. Again: focus that tab. |
 | `sbx-done <name>` | Show each repo's new commits, then diff / push / push + PR / merge / remove. Flags `--push --pr --merge --rm` for scripts. |
 | `sbx-pi-attach <name>`, `sbx-pi-resume <name>` | Attach to the sandbox's pi; start the VM and continue the last conversation. |
 | `scripts/rm-sandbox.sh <name>` | Remove a sandbox after its work is safe on the host. |
 
 `<repo>` is a path, a directory under `~/Projects` (`SBX_PROJECTS`), or `owner/repo` to clone. `--read`
-mounts another repo read-only; `--work` gives the agent its own clone of it on the same branch.
+mounts another repo read-only; `--work` gives the agent its own clone of it on the same branch. `--gh`
+opens GitHub's token page pre-filled for the main and `--work` repos (pull requests and issues write,
+contents read), asks for the token, and stores it as a proxy-only secret scoped to the sandbox: the agent
+can search, comment, edit PR descriptions and read CI logs with `gh`, but not push or merge
+([architecture](docs/architecture.md#credentials)).
 Environment knobs (`NET`, `SBX_PI_MODEL`, `SBX_MEMORY`, …) are listed at the top of each script.
 
 ## Layout

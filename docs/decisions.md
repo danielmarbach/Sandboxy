@@ -50,8 +50,9 @@ because the real asset is the host. Known gap: [DNS rebinding](security.md#dns-r
 **Decision:** the agent commits unsigned as `pi (<name>)` and can't push. `sbx-done` on the host
 recreates the commits with your identity, signs them and pushes with your credentials.
 
-**Rejected:** a per-sandbox, single-repo GitHub token. Commits would be unsigned, and the agent would hold
-a push credential. A read-only token for watching CI runs from the sandbox is still open.
+**Rejected:** a per-sandbox GitHub token *with push rights*. Commits would be unsigned, and the agent
+would hold a push credential. A token without contents:write is a different thing; see
+[gh in the sandbox](#gh-in-the-sandbox-through-a-per-sandbox-fine-grained-token).
 
 **Signing:** a signing-only key read by a 1Password service account, so no approval prompt has to be
 clicked on the host ([signing](signing.md)).
@@ -132,3 +133,39 @@ the setup-token step.
 gives any existing sandbox the same detached mode. Both verified 2026-10-18 on a throwaway sandbox; it
 replaces the keepalive LaunchAgent. See [sbx behaviour](sbx-behaviour.md#lifecycle) and
 [operations](operations.md#running-on-an-always-on-host).
+
+## gh in the sandbox through a per-sandbox fine-grained token
+
+**Decision:** `sbx-task --gh` gives the agent `gh` through a fine-grained personal access token created
+for that sandbox: resource owner of the main repo, the main and `--work` repos selected, pull requests
+and issues write, contents, metadata and actions read, expiry `SBX_GH_DAYS` (default 7). Stored with
+`sbx secret set-custom --sandbox <name>` on `api.github.com`, so the VM holds only a placeholder, the
+proxy swaps it for that host only, and `sbx rm` deletes the grant with the sandbox.
+
+**Why a token without contents:write:** it keeps the delivery model. The agent can search, comment, edit
+PR descriptions, request reviews, label and read CI logs, and still cannot push or merge; `sbx-done`
+does that as you. PR edits and comments appear under your account. Verified 2026-10-18 on a private
+org repo: a pull-requests-only token lists PRs (200), the same call unauthenticated is 404, and a
+contents read with that token is 403.
+
+**Why fine-grained PAT, not a GitHub App:** an App's installation token would be minted per sandbox by a
+host helper, expire in an hour and show as a bot, but installing it on an org needs an owner (or an
+admin, where the org allows it). A fine-grained token needs no one else; GitHub's org default of
+owner approval per token did not apply to the private org repo tested. Revisit the App if approval
+ever becomes required.
+
+**Limits:** one resource owner per token, so repos under a second owner are not covered (warned). The
+read-only `--read` mounts get nothing; their files are mounted anyway. gh's GraphQL calls are POSTs to one
+path, so network policy can't separate reads from writes; the token's permissions are the boundary
+(`policy/github-api.allow`). Repository selection can't be pre-filled on GitHub's token page, so creating
+a sandbox with `--gh` has one browser step, and with write permissions pre-filled the page defaults to
+"All repositories". `new-sandbox.sh` therefore asks GitHub which repos the token can see (`/user/repos`)
+before storing it and refuses a token that reaches anything beyond the task (tested: such a token saw
+672 repos, collaborator ones included). `gh pr edit` and `gh issue edit` fail with fine-grained tokens
+because gh queries classic project cards, for which no fine-grained permission exists; the REST
+`PATCH` works and the sandbox skill says so. Revoking on removal would need the host to keep its own
+copy of the token; expiry is used instead.
+
+**Verified end to end 2026-10-18** on a private test repo: placeholder in the VM, `gh api user`, `pr
+list`, `pr comment` and a REST body edit succeed through the proxy; `pr merge` and creating a ref are
+403; sbx accepts the sandbox-scoped secret before the sandbox exists.

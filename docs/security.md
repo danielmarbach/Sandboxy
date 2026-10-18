@@ -49,6 +49,9 @@ ranges to `policy/private.deny` as well.
 - No `sbx secret set github`: it would inject your GitHub token on github.com for every sandbox. No
   `sbx secret set anthropic`: it adds an API key header next to the OAuth token and Anthropic rejects the
   request. `sbx-pi-new` refuses to run if either exists.
+- A GitHub token only with `SBX_GH=1`, and then one fine-grained token per sandbox, scoped to that
+  sandbox in sbx, limited to the task's repos, never with contents:write. The agent can act on PRs and
+  issues of those repos as you (prompt injection included); it cannot push, merge or reach other repos.
 - Extra repos are mounted read-only (`--read`) or copied as bundles (`--work`), never mounted
   read-write.
 - Sandboxes are removed only after their work is fetched (`rm-sandbox.sh` refuses on uncommitted work and

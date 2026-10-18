@@ -12,6 +12,10 @@
 #        WORK_REPOS    space-separated host repos seeded as private clones at ~/work/<repo> (committed history only);
 #                      get the agent's branches back with fetch-sandbox.sh
 #        NO_ATTACH=1   create and configure only; don't start pi in this terminal
+#        SBX_GH=1      give the agent `gh` for PRs and issues: opens GitHub's token page pre-filled for the
+#                      main and WORK repos (pull requests + issues write, contents/metadata/actions read),
+#                      asks for the token, and stores it as a proxy-only secret scoped to this sandbox
+#        SBX_GH_DAYS   that token's expiry in days (default 7)
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 source "$here/lib.sh"
@@ -71,6 +75,76 @@ for r in ${WORK_REPOS:-}; do
   work_repos+=("$r")
 done
 
+# One fine-grained token per sandbox, scoped to it in sbx, so `sbx rm` (rm-sandbox.sh) deletes the grant.
+# It never carries contents:write: the agent still can't push or merge; sbx-done does that as you.
+gh_token=
+if [ -n "${SBX_GH:-}" ]; then
+  slugs=() owners=()
+  for r in "$repo" ${work_repos[@]+"${work_repos[@]}"}; do
+    s=$(github_slug "$r") || true
+    [ -n "$s" ] || { log "warning: $r has no github.com origin; not covered by the token"; continue; }
+    slugs+=("$s"); owners+=("${s%%/*}")
+  done
+  [ ${#slugs[@]} -gt 0 ] || die "SBX_GH=1 but no repo has a github.com origin"
+  owner=${owners[0]}
+  for o in "${owners[@]}"; do
+    [ "$o" = "$owner" ] || log "warning: a fine-grained token has one resource owner; $owner is used, repos under $o are not covered"
+  done
+  # Repository selection can't be pre-filled; everything else can.
+  url=$(python3 -c '
+import sys, urllib.parse
+name, owner, days, desc = sys.argv[1:5]
+q = {"name": ("sbx " + name)[:40], "description": desc, "target_name": owner, "expires_in": days,
+     "pull_requests": "write", "issues": "write", "contents": "read", "metadata": "read", "actions": "read"}
+print("https://github.com/settings/personal-access-tokens/new?" + urllib.parse.urlencode(q))' \
+    "$name" "$owner" "${SBX_GH_DAYS:-7}" "Sandboxy $name: ${slugs[*]}")
+  log "GitHub token for this sandbox: select ${slugs[*]} under 'Only select repositories', generate, paste below"
+  log "$url"
+  command -v open >/dev/null && open "$url"
+  [ -t 0 ] || [ -r /dev/tty ] || die "SBX_GH=1 needs a terminal to paste the token into"
+  read -rs -p "token: " gh_token </dev/tty; echo >&2
+  case "$gh_token" in github_pat_*) ;; *) die "that is not a fine-grained token (expected github_pat_...)" ;; esac
+
+  # GitHub's page defaults to "All repositories" once write permissions are pre-filled, and that token could
+  # act on every repo you can reach. Ask GitHub what the token sees and refuse anything beyond the task.
+  seen=$(GH_PROBE_TOKEN=$gh_token python3 -I - <<'EOF'
+import json, os, sys, urllib.error, urllib.request
+tok, names = os.environ["GH_PROBE_TOKEN"], []
+for page in range(1, 11):
+    req = urllib.request.Request(
+        f"https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator,organization_member&page={page}",
+        headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req) as r:
+            batch = json.load(r)
+    except urllib.error.HTTPError as e:
+        print(f"ERR {e.code}"); sys.exit(0)
+    names += [x["full_name"].lower() for x in batch]
+    if len(batch) < 100:
+        break
+print("\n".join(names))
+EOF
+)
+  case "$seen" in ERR*) die "GitHub rejected the token ($seen)" ;; esac
+  extra=$(printf '%s\n' "$seen" | grep -v -x -F -f <(printf '%s\n' "${slugs[@]}" | tr '[:upper:]' '[:lower:]') || true)
+  if [ -n "$extra" ]; then
+    die "the token reaches $(printf '%s\n' "$extra" | wc -l | tr -d ' ') repos beyond this task (e.g. $(printf '%s\n' "$extra" | head -3 | paste -sd, -)); revoke it and create one with 'Only select repositories'"
+  fi
+  for s in "${slugs[@]}"; do
+    printf '%s\n' "$seen" | grep -q -x -F "$(printf '%s' "$s" | tr '[:upper:]' '[:lower:]')" ||
+      die "the token can't reach $s; revoke it and create one that selects it"
+  done
+  log "token reaches exactly: ${slugs[*]}"
+fi
+
+# Stored before create, scoped to the (not yet existing) sandbox name, so the placeholder is in the VM's
+# environment from the first start and `sbx rm` deletes it with the sandbox.
+if [ -n "$gh_token" ]; then
+  printf '%s' "$gh_token" | sbx secret set-custom --sandbox "$name" --host api.github.com \
+    --env SBX_GH_TOKEN --placeholder 'github_pat_{rand}' >/dev/null || die "could not store the GitHub token for $name"
+  unset gh_token
+fi
+
 log "creating $name from $template with kit ${kit##*/} (clone of $repo)"
 sbx create --clone --name "$name" --skills off --pull never \
   --cpus "${SBX_CPUS:-4}" --memory "${SBX_MEMORY:-8g}" ${envs[@]+"${envs[@]}"} \
@@ -79,6 +153,7 @@ sbx create --clone --name "$name" --skills off --pull never \
 apply_deny "$name"
 # shellcheck disable=SC2046
 apply_policy "$name" $(policy_files_for_template "$template")
+[ -z "${SBX_GH:-}" ] || apply_policy "$name" github-api.allow
 
 sbx exec "$name" bash -c '
   set -e

@@ -1,0 +1,4 @@
+# Applied on top of any tier when the sandbox was created with SBX_GH=1 (sbx-task --gh). All methods: gh
+# does PR and issue work over GraphQL, which is a POST to one path, so reads and writes can't be told
+# apart here. The token's permissions are the boundary (no contents:write), not this file.
+api.github.com    # REST + GraphQL for gh; the proxy swaps the sandbox's token placeholder here

@@ -42,6 +42,8 @@ env_args=()
 for v in "${unset_vars[@]}"; do env_args+=(-u "$v"); done
 # Same placeholder for pi's own anthropic provider (pi-web-search); the proxy swaps it on api.anthropic.com.
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && env_args+=("ANTHROPIC_OAUTH_TOKEN=$CLAUDE_CODE_OAUTH_TOKEN")
+# Per-sandbox GitHub token (SBX_GH=1 on the host): a placeholder the proxy swaps on api.github.com only.
+[ -n "${SBX_GH_TOKEN:-}" ] && env_args+=("GH_TOKEN=$SBX_GH_TOKEN")
 
 # The host's Codex custom secret (scripts/codex-secret.sh) gives this VM only a JWT-shaped placeholder;
 # the proxy swaps in a real token on chatgpt.com. A far expiry stops pi from refreshing it itself.

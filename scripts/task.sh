@@ -3,11 +3,13 @@
 # Clones repos that are missing, fetches origin, prepares the branch on the host (existing local branch,
 # origin's branch, or a new one from origin's default branch), creates the sandbox and attaches pi.
 # Inside Herdr it opens a tab labelled with the sandbox name; running it again focuses that tab.
-# Usage: task.sh [--read <repo>]... [--work <repo>]... <repo> <branch> [name]
+# Usage: task.sh [--read <repo>]... [--work <repo>]... [--gh] <repo> <branch> [name]
 #   <repo>         a path, a directory name under $SBX_PROJECTS (default ~/Projects), or owner/repo to clone
 #   --read <repo>  also mount <repo> read-only and live (READ_REPOS); a clean checkout is fast-forwarded first
 #   --work <repo>  also give the agent a private clone at ~/work/<repo> on the same branch (WORK_REPOS);
 #                  sbx-done delivers it together with the main repo
+#   --gh           give the agent `gh` for PRs and issues on the main and --work repos through a per-sandbox
+#                  fine-grained token that can't push (SBX_GH=1; expiry days in SBX_GH_DAYS, default 7)
 #   [name]         sandbox name (default <repo>-<branch>, lowercased, non-alphanumerics as hyphens)
 # Env:   BASE          start point for a new branch in the main repo (default origin/<default branch>)
 #        SBX_TASK_HERE=1  attach in this terminal even inside Herdr
@@ -16,12 +18,13 @@ set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 source "$here/lib.sh"
 
-usage="usage: $0 [--read <repo>]... [--work <repo>]... <repo> <branch> [name]"
+usage="usage: $0 [--read <repo>]... [--work <repo>]... [--gh] <repo> <branch> [name]"
 read_specs=() work_specs=() args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --read) [ $# -ge 2 ] || die "$usage"; read_specs+=("$2"); shift 2 ;;
     --work) [ $# -ge 2 ] || die "$usage"; work_specs+=("$2"); shift 2 ;;
+    --gh) export SBX_GH=1; shift ;;
     -*) die "$usage" ;;
     *) args+=("$1"); shift ;;
   esac
@@ -109,8 +112,8 @@ in_herdr() { [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] && [ -z "${
 
 if sandbox_exists "$name"; then
   log "sandbox $name exists; attaching"
-  [ ${#read_repos[@]} -eq 0 ] && [ ${#work_repos[@]} -eq 0 ] ||
-    log "warning: --read/--work only apply when the sandbox is created; remove it to change its repos"
+  [ ${#read_repos[@]} -eq 0 ] && [ ${#work_repos[@]} -eq 0 ] && [ -z "${SBX_GH:-}" ] ||
+    log "warning: --read/--work/--gh only apply when the sandbox is created; remove it to change them"
   cmd=(sbx-pi-attach "$name")
 else
   fetch_origin "$repo"
@@ -132,7 +135,7 @@ else
 
   # The sandbox clones the host repo, so the branch above shows up there as origin/<branch>.
   cmd=()
-  for v in TEMPLATE SBX_CPUS SBX_MEMORY SBX_PI_MODEL NET RESEARCH SKILLSHARE_SOURCE READ_REPOS WORK_REPOS; do
+  for v in TEMPLATE SBX_CPUS SBX_MEMORY SBX_PI_MODEL NET RESEARCH SKILLSHARE_SOURCE READ_REPOS WORK_REPOS SBX_GH SBX_GH_DAYS; do
     [ -n "${!v+x}" ] && cmd+=("$v=${!v}")
   done
   cmd+=(sbx-pi-new "$name" "$repo" "$branch")

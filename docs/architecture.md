@@ -41,9 +41,9 @@ The primary repo uses sbx **clone mode**: the VM gets a private clone of the hos
 source mount), and sbx publishes a git daemon on a host port as remote `sandbox-<name>`. The host fetches;
 fetched branches are mirrored to `refs/sandboxes/<name>/*`, which survive stop and removal.
 
-Nothing in the VM can push: no GitHub token, no SSH agent, no credential helper. `sbx-done` brings the
-work to GitHub from the host: it recreates the agent's commits with your identity, signs them if
-configured ([signing](signing.md)), and pushes or merges with your own credentials.
+Nothing in the VM can push: no push-capable GitHub token, no SSH agent, no credential helper. `sbx-done`
+brings the work to GitHub from the host: it recreates the agent's commits with your identity, signs them
+if configured ([signing](signing.md)), and pushes or merges with your own credentials.
 
 ## More than one repo
 
@@ -66,6 +66,14 @@ VM. pi-web-search reuses the same placeholder through pi's `anthropic` provider.
 pi's `openai-codex/*` models (ChatGPT subscription) work the same way: a placeholder in `SBX_CODEX_TOKEN`,
 swapped on `chatgpt.com`. Its real value comes from a helper on the host that prints a fresh token from
 a pi login reserved for sandboxes ([decisions](decisions.md#codex-subscription-through-a-refreshed-custom-secret)).
+
+With `sbx-task --gh` the sandbox also gets `gh`: a fine-grained GitHub token you create for that task,
+scoped to the main and `--work` repos with pull requests and issues write and contents, metadata and
+actions read. It can edit PR descriptions, comment, label, search and read CI logs, and cannot push or
+merge because contents stays read. The VM holds a `github_pat_…` placeholder in `SBX_GH_TOKEN`, which
+`pi-session` exports as `GH_TOKEN`; the proxy swaps it on `api.github.com` only. The secret is scoped to
+the sandbox, so `sbx rm` (via `rm-sandbox.sh`) deletes it, and the token's own expiry (`SBX_GH_DAYS`,
+default 7) bounds the rest ([decisions](decisions.md#gh-in-the-sandbox-through-a-per-sandbox-fine-grained-token)).
 
 The sandboxes run the repo's own kit `kits/pi-sandbox` instead of sbx's built-in `shell` agent. The
 `shell` agent exports placeholder variables for many services (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,

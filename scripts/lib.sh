@@ -3,7 +3,7 @@
 
 PROTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY_DIR="$PROTO_ROOT/policy"
-TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.5}"
+TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.6}"
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*" >&2; }
@@ -74,6 +74,13 @@ run_with_timeout() {  # <secs> <cmd...>
 assert_no_agent_forwarding() {
   [ "$(sbx settings get ssh.agentForwardingEnabled 2>/dev/null)" = "false" ] ||
     die "ssh.agentForwardingEnabled is not false; run: sbx settings set ssh.agentForwardingEnabled false && sbx daemon restart"
+}
+
+# Prints owner/repo for a repo whose origin is on github.com (ssh or https); nothing otherwise.
+github_slug() {
+  git -C "$1" remote get-url origin 2>/dev/null |
+    sed -n -E 's#^(git@github\.com:|https://github\.com/|ssh://git@github\.com/)([^/]+/[^/]+)/?$#\2#p' |
+    sed -E 's/\.git$//'
 }
 
 # Prints "host [methods] [path]" lines from a policy file: comments and blank lines stripped.

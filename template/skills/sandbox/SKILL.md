@@ -10,9 +10,16 @@ engine. The operator works on the host and reviews what you commit.
 
 ## Credentials: you have none, and that is final
 
-- There are no GitHub, SSH or 1Password credentials in this VM and there never will be. `GH_TOKEN`
-  and `SSH_AUTH_SOCK` are set but inert (a sentinel and a socket that doesn't exist). Don't run
-  `gh auth login`, create SSH keys, or ask the user to paste tokens.
+- There are no SSH or 1Password credentials in this VM and there never will be. `SSH_AUTH_SOCK` is
+  set but points at a socket that doesn't exist. Don't run `gh auth login`, create SSH keys, or ask
+  the user to paste tokens.
+- GitHub: if `GH_TOKEN` starts with `github_pat_`, the operator gave this sandbox `gh` for its repos.
+  The value is a placeholder the host proxy swaps on `api.github.com`; never print or copy it. It can
+  list, search, view, comment, label and read Actions logs, and it cannot push or merge (contents is
+  read-only), so `sbx-done` on the host still does that. `gh pr edit` and `gh issue edit` fail with
+  fine-grained tokens (they query classic projects); edit through the REST API instead, e.g.
+  `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -f body='…'`. Any other `GH_TOKEN` value is an inert
+  sentinel: treat GitHub as anonymous and don't retry with other credentials.
 - Model access works because the host proxy swaps placeholders on the way out.
   `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder (`sk-ant-oat01-…`); never print it, change it, or export
   `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL` (Claude Code would bill or route
@@ -65,7 +72,8 @@ workarounds (mirrors, raw IPs, other registries): tell the user the exact `host:
 - `web_search` (pi tool, pi-web-search) and the `web-search "question"` command both use Anthropic's
   server-side search through the existing credential. Use them before guessing versions or APIs.
 - Read upstream code by cloning into /tmp (`git clone --depth 1 https://github.com/<org>/<repo>
-  /tmp/<repo>`), never into the workspace. GitHub access is anonymous (60 API calls/h).
+  /tmp/<repo>`), never into the workspace. GitHub API access is anonymous (60 calls/h) unless
+  `GH_TOKEN` is a `github_pat_` placeholder (see Credentials).
 - Subagents (`subagent` tool) run as child pi processes inside this VM with the same rules. Use
   `async: true`: foreground subagents fail under claude-bridge (missing session hooks).
 
