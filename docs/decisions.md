@@ -159,9 +159,11 @@ read-only `--read` mounts get nothing; their files are mounted anyway. gh's Grap
 path, so network policy can't separate reads from writes; the token's permissions are the boundary
 (`policy/github-api.allow`). Repository selection can't be pre-filled on GitHub's token page, so creating
 a sandbox with `--gh` has one browser step, and with write permissions pre-filled the page defaults to
-"All repositories". `new-sandbox.sh` therefore asks GitHub which repos the token can see (`/user/repos`)
-before storing it and refuses a token that reaches anything beyond the task (tested: such a token saw
-672 repos, collaborator ones included). `gh pr edit` and `gh issue edit` fail with fine-grained tokens
+"All repositories". `new-sandbox.sh` therefore probes the token before storing it: each task repo must
+answer a PR list, and a private repo outside the task must not (404 for a scoped token, 200 for an
+unscoped one). `/user/repos` is no use for this: it lists the account's repos whatever the token's
+scope (657 for a one-repo token). Without a private repo outside the task the scope stays unverified,
+with a warning. `gh pr edit` and `gh issue edit` fail with fine-grained tokens
 because gh queries classic project cards, for which no fine-grained permission exists; the REST
 `PATCH` works and the sandbox skill says so. Revoking on removal would need the host to keep its own
 copy of the token; expiry is used instead.

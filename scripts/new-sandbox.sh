@@ -106,35 +106,48 @@ print("https://github.com/settings/personal-access-tokens/new?" + urllib.parse.u
   case "$gh_token" in github_pat_*) ;; *) die "that is not a fine-grained token (expected github_pat_...)" ;; esac
 
   # GitHub's page defaults to "All repositories" once write permissions are pre-filled, and that token could
-  # act on every repo you can reach. Ask GitHub what the token sees and refuse anything beyond the task.
-  seen=$(GH_PROBE_TOKEN=$gh_token python3 -I - <<'EOF'
+  # act on every repo you can reach. /user/repos lists the account's repos, not the token's, so the test
+  # is a read of a private repo outside the task: 404 for a scoped token, 200 for an unscoped one. Public
+  # repos can't serve as the control; they read anonymously.
+  verdict=$(GH_PROBE_TOKEN=$gh_token python3 -I - "${slugs[@]}" <<'EOF'
 import json, os, sys, urllib.error, urllib.request
-tok, names = os.environ["GH_PROBE_TOKEN"], []
-for page in range(1, 11):
-    req = urllib.request.Request(
-        f"https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator,organization_member&page={page}",
+tok, slugs = os.environ["GH_PROBE_TOKEN"], [s.lower() for s in sys.argv[1:]]
+def get(path):
+    req = urllib.request.Request("https://api.github.com" + path,
         headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"})
     try:
         with urllib.request.urlopen(req) as r:
-            batch = json.load(r)
+            return r.status, json.load(r)
     except urllib.error.HTTPError as e:
-        print(f"ERR {e.code}"); sys.exit(0)
-    names += [x["full_name"].lower() for x in batch]
-    if len(batch) < 100:
+        return e.code, None
+for s in slugs:
+    code, _ = get(f"/repos/{s}/pulls?per_page=1")
+    if code != 200:
+        print(f"MISSING {s} {code}"); sys.exit(0)
+controls = []
+for page in range(1, 11):
+    code, batch = get(f"/user/repos?per_page=100&affiliation=owner,collaborator,organization_member&page={page}")
+    if code != 200:
+        print(f"ERR {code}"); sys.exit(0)
+    controls += [r["full_name"] for r in batch if r["private"] and r["full_name"].lower() not in slugs]
+    if len(batch) < 100 or controls:
         break
-print("\n".join(names))
+# Same owner first: a user-owned token can't reach org repos anyway.
+controls.sort(key=lambda n: n.split("/")[0].lower() != slugs[0].split("/")[0])
+if not controls:
+    print("UNKNOWN"); sys.exit(0)
+code, _ = get(f"/repos/{controls[0]}/pulls?per_page=1")
+print(("ALL " if code == 200 else "SCOPED ") + controls[0])
 EOF
 )
-  case "$seen" in ERR*) die "GitHub rejected the token ($seen)" ;; esac
-  extra=$(printf '%s\n' "$seen" | grep -v -x -F -f <(printf '%s\n' "${slugs[@]}" | tr '[:upper:]' '[:lower:]') || true)
-  if [ -n "$extra" ]; then
-    die "the token reaches $(printf '%s\n' "$extra" | wc -l | tr -d ' ') repos beyond this task (e.g. $(printf '%s\n' "$extra" | head -3 | paste -sd, -)); revoke it and create one with 'Only select repositories'"
-  fi
-  for s in "${slugs[@]}"; do
-    printf '%s\n' "$seen" | grep -q -x -F "$(printf '%s' "$s" | tr '[:upper:]' '[:lower:]')" ||
-      die "the token can't reach $s; revoke it and create one that selects it"
-  done
-  log "token reaches exactly: ${slugs[*]}"
+  case "$verdict" in
+    MISSING*) set -- $verdict; die "the token can't reach $2 (HTTP $3); revoke it and create one that selects it" ;;
+    ERR*) die "GitHub rejected the token ($verdict)" ;;
+    ALL*) die "the token reaches repos beyond this task (${verdict#ALL }): it was created for all repositories; revoke it and create one with 'Only select repositories'" ;;
+    UNKNOWN) log "warning: no private repo outside the task to probe with, so the token's repository scope is unverified" ;;
+    SCOPED*) log "token reaches ${slugs[*]} and not ${verdict#SCOPED }" ;;
+    *) die "unexpected probe result: $verdict" ;;
+  esac
 fi
 
 # Stored before create, scoped to the (not yet existing) sandbox name, so the placeholder is in the VM's
