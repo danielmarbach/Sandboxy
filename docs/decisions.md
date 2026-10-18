@@ -172,7 +172,10 @@ token in the login keychain (service `sbx-gh-token`, account = sandbox name; the
 store uses, fed through `security -i` so it never hits a command line). `rm-sandbox.sh` reads it after
 `sbx rm`, posts it to GitHub's credential-revocation endpoint and deletes the item. That endpoint is the
 only API that revokes a fine-grained token; it is unauthenticated, answers 202, and emails you about
-each revocation. A bare `sbx rm` skips this and the token lives until expiry, which stays the backstop.
+each revocation. GitHub then lists the token as "expired"; the row stays until you delete it by hand,
+since no API deletes a user's own token. A bare `sbx rm` skips this and the token lives until expiry,
+which stays the backstop. Verified 2026-10-18: after `rm-sandbox.sh` the keychain item, the sandbox and
+the scoped secret were gone and the token showed as expired.
 
 **Verified end to end 2026-10-18** on a private test repo: placeholder in the VM, `gh api user`, `pr
 list`, `pr comment` and a REST body edit succeed through the proxy; `pr merge` and creating a ref are
