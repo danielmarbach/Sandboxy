@@ -46,3 +46,16 @@ done
 
 sbx rm -f "$name"
 log "removed $name; recover a branch with: git -C $repo branch <local> refs/sandbox-archive/$name/$stamp/<branch>"
+
+# The token the sandbox had (new-sandbox.sh, SBX_GH=1) dies with it. Kept in the keychain on failure so a
+# second run can retry; GitHub emails you about each revocation.
+tok=$(gh_token_read "$name")
+if [ -n "$tok" ]; then
+  if gh_token_revoke "$tok"; then
+    gh_token_forget "$name"
+    log "revoked the GitHub token of $name (expect an email from GitHub)"
+  else
+    log "warning: could not revoke the GitHub token of $name; it stays in the keychain ($GH_TOKEN_KEYCHAIN_SERVICE/$name), run this again or revoke it on GitHub"
+  fi
+fi
+unset tok

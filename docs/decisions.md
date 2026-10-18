@@ -165,8 +165,14 @@ unscoped one). `/user/repos` is no use for this: it lists the account's repos wh
 scope (657 for a one-repo token). Without a private repo outside the task the scope stays unverified,
 with a warning. `gh pr edit` and `gh issue edit` fail with fine-grained tokens
 because gh queries classic project cards, for which no fine-grained permission exists; the REST
-`PATCH` works and the sandbox skill says so. Revoking on removal would need the host to keep its own
-copy of the token; expiry is used instead.
+`PATCH` works and the sandbox skill says so.
+
+**Revoked with the sandbox:** sbx never hands a stored secret back, so `new-sandbox.sh` also keeps the
+token in the login keychain (service `sbx-gh-token`, account = sandbox name; the same keychain sbx's own
+store uses, fed through `security -i` so it never hits a command line). `rm-sandbox.sh` reads it after
+`sbx rm`, posts it to GitHub's credential-revocation endpoint and deletes the item. That endpoint is the
+only API that revokes a fine-grained token; it is unauthenticated, answers 202, and emails you about
+each revocation. A bare `sbx rm` skips this and the token lives until expiry, which stays the backstop.
 
 **Verified end to end 2026-10-18** on a private test repo: placeholder in the VM, `gh api user`, `pr
 list`, `pr comment` and a REST body edit succeed through the proxy; `pr merge` and creating a ref are

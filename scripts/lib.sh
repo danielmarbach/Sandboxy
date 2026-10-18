@@ -83,6 +83,34 @@ github_slug() {
     sed -E 's/\.git$//'
 }
 
+# The host's copy of a sandbox's GitHub token, so rm-sandbox.sh can revoke it: sbx never hands a stored
+# secret back. Same login keychain sbx's own store uses. Fed through `security -i` to keep it off argv.
+GH_TOKEN_KEYCHAIN_SERVICE=sbx-gh-token
+gh_token_keep() {   # <sandbox> <token>
+  printf 'add-generic-password -U -a %s -s %s -w %s\n' "$1" "$GH_TOKEN_KEYCHAIN_SERVICE" "$2" | security -i >/dev/null
+}
+gh_token_read() {   # <sandbox>; prints the token, nothing if none kept
+  security find-generic-password -a "$1" -s "$GH_TOKEN_KEYCHAIN_SERVICE" -w 2>/dev/null || true
+}
+gh_token_forget() { # <sandbox>
+  security delete-generic-password -a "$1" -s "$GH_TOKEN_KEYCHAIN_SERVICE" >/dev/null 2>&1 || true
+}
+# GitHub's only API for revoking a fine-grained token is the unauthenticated exposed-credentials endpoint;
+# it answers 202 and emails the owner. Token via the environment, never argv.
+gh_token_revoke() { # <token>; exit 0 on 202
+  GH_REVOKE_TOKEN=$1 python3 -I - <<'EOF'
+import json, os, sys, urllib.error, urllib.request
+req = urllib.request.Request("https://api.github.com/credentials/revoke",
+    data=json.dumps({"credentials": [os.environ["GH_REVOKE_TOKEN"]]}).encode(),
+    headers={"Accept": "application/vnd.github+json", "Content-Type": "application/json"}, method="POST")
+try:
+    with urllib.request.urlopen(req) as r:
+        sys.exit(0 if r.status == 202 else 1)
+except urllib.error.HTTPError as e:
+    print(f"revoke: HTTP {e.code} {e.read()[:200].decode(errors='replace')}", file=sys.stderr); sys.exit(1)
+EOF
+}
+
 # Prints "host [methods] [path]" lines from a policy file: comments and blank lines stripped.
 policy_hosts() {
   sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' "$1" | grep -v '^$' || true

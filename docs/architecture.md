@@ -72,8 +72,9 @@ scoped to the main and `--work` repos with pull requests and issues write and co
 actions read. It can edit PR descriptions, comment, label, search and read CI logs, and cannot push or
 merge because contents stays read. The VM holds a `github_pat_…` placeholder in `SBX_GH_TOKEN`, which
 `pi-session` exports as `GH_TOKEN`; the proxy swaps it on `api.github.com` only. The secret is scoped to
-the sandbox, so `sbx rm` (via `rm-sandbox.sh`) deletes it, and the token's own expiry (`SBX_GH_DAYS`,
-default 7) bounds the rest ([decisions](decisions.md#gh-in-the-sandbox-through-a-per-sandbox-fine-grained-token)).
+the sandbox, so `sbx rm` deletes it, and `rm-sandbox.sh` then revokes the token at GitHub from a copy
+kept in the host keychain. Its expiry (`SBX_GH_DAYS`, default 7) is the backstop
+([decisions](decisions.md#gh-in-the-sandbox-through-a-per-sandbox-fine-grained-token)).
 
 The sandboxes run the repo's own kit `kits/pi-sandbox` instead of sbx's built-in `shell` agent. The
 `shell` agent exports placeholder variables for many services (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,

@@ -151,10 +151,12 @@ EOF
 fi
 
 # Stored before create, scoped to the (not yet existing) sandbox name, so the placeholder is in the VM's
-# environment from the first start and `sbx rm` deletes it with the sandbox.
+# environment from the first start and `sbx rm` deletes it with the sandbox. The keychain copy is what
+# rm-sandbox.sh revokes at GitHub.
 if [ -n "$gh_token" ]; then
   printf '%s' "$gh_token" | sbx secret set-custom --sandbox "$name" --host api.github.com \
     --env SBX_GH_TOKEN --placeholder 'github_pat_{rand}' >/dev/null || die "could not store the GitHub token for $name"
+  gh_token_keep "$name" "$gh_token" || log "warning: token not kept in the keychain; rm-sandbox.sh won't revoke it"
   unset gh_token
 fi
 
