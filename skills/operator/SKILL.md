@@ -161,4 +161,5 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 | pi on the wrong model | `pi-session` passes `--model` from `~/.pi/agent/sandbox-model`; fix that file. |
 | sbx misbehaves | `sbx diagnose`; `sbx daemon restart` (stops nothing on disk). |
 | Docker volume full in VM | `sbx exec <name> docker system prune -af`; raise `sandbox.disk.dockerVolume`. |
-| After host reboot | Start Herdr (`herdr`), attach once: panes resume. Without Herdr: `sbx-pi-resume <name>`. |
+| After host reboot | With `scripts/install-launch-agents.sh` the sbx daemon and Herdr server start at login; attach once (`herdr` or `herdr --remote`): panes resume. Without Herdr: `sbx-pi-resume <name>`. |
+| `herdr --remote` asks to restart the server | Answer No. The server isn't detached (`herdr status server --json` → `detached_server_daemon`); re-run `scripts/install-launch-agents.sh --reload` on the host (works over SSH too; it ends every pane). |

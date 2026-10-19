@@ -42,6 +42,19 @@ a child of the Herdr server, and a server started from the GUI login inherits it
   panes can't create sandboxes.
 - **The sbx daemon must also start in the GUI session,** so the credential proxy can read secrets.
 
+`scripts/install-launch-agents.sh` sets up both as LaunchAgents in your GUI session. Run it once from a
+terminal on the host; re-running it changes nothing unless the generated plists differ, and `--reload`
+applies a changed one (restarting the Herdr server ends every pane's processes; Herdr restores the
+layout).
+
+The Herdr agent doesn't run `herdr server` directly. Herdr counts a server as detached only if it leads
+its own session (`setsid()`), which Herdr does when it starts a server itself and launchd doesn't. A
+server under launchd without that reports `detached_server_daemon: false` in `herdr status server
+--json`, and every `herdr --remote` then asks to restart it. Answering yes ends every pane and starts
+a replacement over SSH, whose panes can't use the keychain. So the agent starts the server through a
+small `perl` wrapper that forks and calls `setsid()`; the parent stays behind for launchd's `KeepAlive`
+and forwards stop signals.
+
 Verified with a loopback SSH connection: `sbx secret ls` straight over SSH failed; the same command sent
 over SSH into a pane of a GUI-started Herdr session succeeded, and `sbx-pi-new` from that pane created a
 working sandbox.

@@ -38,8 +38,9 @@ that was running, and any processes the agent had started, are lost.
 ## After a reboot
 
 1. Log in to the GUI session: the keychain, and with it the sbx credential proxy, needs it.
-2. The sbx daemon starts on first CLI use, or from a LaunchAgent.
-3. Start Herdr and attach one client. Each pane re-runs `sbx-pi-resume <name>`, staggered by
+2. The sbx daemon and the Herdr server start from their LaunchAgents (`scripts/install-launch-agents.sh`);
+   without them, the sbx daemon starts on first CLI use and you start Herdr yourself.
+3. Attach one Herdr client, locally or with `herdr --remote`. Each pane re-runs `sbx-pi-resume <name>`, staggered by
    `startup_per_agent_delay_ms` (`herdr/config.fragment.toml`).
 4. `sbx exec` boots each VM (10–30 s); `pi-session` re-syncs skills and runs `pi --continue`.
 
@@ -50,8 +51,9 @@ restart by themselves.
 
 - **Login:** the sbx daemon and the keychain need a logged-in GUI session. That means automatic login,
   which is a trade-off with FileVault. Decide it consciously.
-- **LaunchAgents:** start the sbx daemon and the Herdr server in the GUI session. Sandboxes created from
-  that Herdr's panes work even when you're attached remotely ([remote access](remote-access.md)).
+- **LaunchAgents:** `scripts/install-launch-agents.sh` starts the sbx daemon and the Herdr server in the
+  GUI session at login. Sandboxes created from that Herdr's panes work even when you're attached remotely
+  ([remote access](remote-access.md#the-keychain-condition)).
 - **Keep it awake:** disable automatic sleep (display sleep doesn't matter).
 - **Firewall:** close the [DNS-rebinding gap](security.md#dns-rebinding).
 - **Keep VMs alive across Herdr restarts:** `sbx run -d --name <name>` switches an existing sandbox

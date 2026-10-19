@@ -74,6 +74,7 @@ Details: [architecture](docs/architecture.md) · [security](docs/security.md) ·
    ```sh
    scripts/install-host.sh                                   # symlinks into ~/.local/bin
    cat herdr/config.fragment.toml >> ~/.config/herdr/config.toml
+   scripts/install-launch-agents.sh                          # optional: sbx daemon + Herdr server at login
    ```
 
 5. Optional: give your host agent the operator skill, e.g. link `skills/operator` into
@@ -111,7 +112,7 @@ Environment knobs (`NET`, `SBX_PI_MODEL`, `SBX_MEMORY`, …) are listed at the t
 
 | Path | What |
 |---|---|
-| `scripts/` | Host commands: `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `codex-secret.sh` |
+| `scripts/` | Host commands: `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `install-launch-agents.sh`, `codex-secret.sh` |
 | `template/` | Dockerfile (targets `pi-base`, `pi-dotnet`), `build.sh`, the in-VM launcher `bin/pi-session`, pi settings, tmux config, the workspace skill |
 | `kits/pi-sandbox/` | The sbx kit the sandboxes run (declares no credentials) |
 | `policy/` | Network allow/deny files, one reason per host |

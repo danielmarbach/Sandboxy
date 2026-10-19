@@ -169,6 +169,10 @@ re-check after upgrading.
   detection apply pi's rules to a pane running `sbx`, and `scripts/herdr-report.sh` republishes Herdr's
   own verdict while the pane's `sbx` client lives.
 - `herdr server stop` kills every pane. Test changes in a named session (`herdr --session test`).
+- Herdr reports a server as `detached_server_daemon` only if it leads its own session
+  (`getsid(0) == getpid()`). A server started directly by launchd doesn't, and `herdr --remote` then asks
+  to restart it on every attach (default No). `HERDR_MACOS_SERVER_CONTEXT=user` doesn't change that; it's
+  a one-shot request Herdr sets on its own server starts to move into the per-user bootstrap context.
 - `herdr tab create` returns the new root pane id; panes carry `HERDR_ENV`, `HERDR_PANE_ID`,
   `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID` and `HERDR_SOCKET_PATH`.
 
