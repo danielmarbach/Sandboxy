@@ -3,11 +3,18 @@
 # Clones repos that are missing, fetches origin, prepares the branch on the host (existing local branch,
 # origin's branch, or a new one from origin's default branch), creates the sandbox and attaches pi.
 # Inside Herdr it opens a tab labelled with the sandbox name; running it again focuses that tab.
-# Usage: task.sh [--read <repo>]... [--work <repo>]... [--gh] <repo> <branch> [name]
+# Usage: task.sh [--read <repo>]... [--work <repo>]... [--skills] [--nuget] [--host-port <port>]... [--gh]
+#                <repo> <branch> [name]
 #   <repo>         a path, a directory name under $SBX_PROJECTS (default ~/Projects), or owner/repo to clone
 #   --read <repo>  also mount <repo> read-only and live (READ_REPOS); a clean checkout is fast-forwarded first
 #   --work <repo>  also give the agent a private clone at ~/work/<repo> on the same branch (WORK_REPOS);
 #                  sbx-done delivers it together with the main repo
+#   --skills       also give the agent a clone of your skills repo (the skillshare source) to write skills into;
+#                  they come back through sbx-done like any --work repo
+#   --nuget        mount the host NuGet cache read-only as a fallback package folder (HOST_NUGET=1);
+#                  restore private packages on the host first
+#   --host-port <port>  let the agent reach host.docker.internal:<port>, e.g. 11434 for Ollama (HOST_PORTS);
+#                  needs NET=restricted or NET=research
 #   --gh           give the agent `gh` for PRs and issues on the main and --work repos through a per-sandbox
 #                  fine-grained token that can't push (SBX_GH=1; expiry days in SBX_GH_DAYS, default 7)
 #   [name]         sandbox name (default <repo>-<branch>, lowercased, non-alphanumerics as hyphens)
@@ -18,12 +25,17 @@ set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 source "$here/lib.sh"
 
-usage="usage: $0 [--read <repo>]... [--work <repo>]... [--gh] <repo> <branch> [name]"
+usage="usage: $0 [--read <repo>]... [--work <repo>]... [--skills] [--nuget] [--host-port <port>]... [--gh] <repo> <branch> [name]"
 read_specs=() work_specs=() args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --read) [ $# -ge 2 ] || die "$usage"; read_specs+=("$2"); shift 2 ;;
     --work) [ $# -ge 2 ] || die "$usage"; work_specs+=("$2"); shift 2 ;;
+    --skills) skills=$(git -C "${SKILLSHARE_SOURCE:-$HOME/.config/skillshare/skills}" rev-parse --show-toplevel 2>/dev/null) ||
+                die "--skills: the skillshare source isn't in a git repo"
+              work_specs+=("$skills"); shift ;;
+    --nuget) export HOST_NUGET=1; shift ;;
+    --host-port) [ $# -ge 2 ] || die "$usage"; export HOST_PORTS="${HOST_PORTS:+$HOST_PORTS }$2"; shift 2 ;;
     --gh) export SBX_GH=1; shift ;;
     -*) die "$usage" ;;
     *) args+=("$1"); shift ;;
@@ -112,8 +124,8 @@ in_herdr() { [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] && [ -z "${
 
 if sandbox_exists "$name"; then
   log "sandbox $name exists; attaching"
-  [ ${#read_repos[@]} -eq 0 ] && [ ${#work_repos[@]} -eq 0 ] && [ -z "${SBX_GH:-}" ] ||
-    log "warning: --read/--work/--gh only apply when the sandbox is created; remove it to change them"
+  [ ${#read_repos[@]} -eq 0 ] && [ ${#work_repos[@]} -eq 0 ] && [ -z "${SBX_GH:-}" ] && [ -z "${HOST_NUGET:-}${HOST_PORTS:-}" ] ||
+    log "warning: --read/--work/--skills/--nuget/--host-port/--gh only apply when the sandbox is created; remove it to change them"
   cmd=(sbx-pi-attach "$name")
 else
   fetch_origin "$repo"
@@ -135,7 +147,7 @@ else
 
   # The sandbox clones the host repo, so the branch above shows up there as origin/<branch>.
   cmd=()
-  for v in TEMPLATE SBX_CPUS SBX_MEMORY SBX_PI_MODEL NET RESEARCH SKILLSHARE_SOURCE READ_REPOS WORK_REPOS SBX_GH SBX_GH_DAYS; do
+  for v in TEMPLATE SBX_CPUS SBX_MEMORY SBX_PI_MODEL NET RESEARCH SKILLSHARE_SOURCE READ_REPOS WORK_REPOS SBX_GH SBX_GH_DAYS HOST_NUGET HOST_PORTS; do
     [ -n "${!v+x}" ] && cmd+=("$v=${!v}")
   done
   cmd+=(sbx-pi-new "$name" "$repo" "$branch")

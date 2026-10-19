@@ -28,7 +28,8 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 
 ## Daily flow (preferred)
 
-- Start: `sbx-task [--read <repo>]... [--work <repo>]... <repo> <branch>` in a Herdr pane. `<repo>` is a
+- Start: `sbx-task [--read <repo>]... [--work <repo>]... [--skills] [--nuget] [--host-port <port>]... [--gh]
+  <repo> <branch>` in a Herdr pane. `<repo>` is a
   path, a name under `~/Projects`, or `owner/repo` (cloned with gh). Fetches origin, prepares the branch on
   the host (local, origin's, or new from origin's default), creates `<repo>-<branch>`, opens a Herdr tab
   with pi. Running it again focuses the tab. Same env as `sbx-pi-new` (`NET`, `SBX_PI_MODEL`, …).
@@ -109,6 +110,9 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 - `policy/private.deny` is applied in every tier; deny wins over `**`. It blocks host.docker.internal
   (your Mac's localhost services), LAN and private ranges. Gap: names that *resolve* to private IPs
   (`192.168.1.1.nip.io`) still pass; close it with a host firewall rule for sbx on the host.
+- `--host-port <port>` (`HOST_PORTS`): skips the `localhost` deny and allows `localhost:<port>`
+  (that's how sbx matches `host.docker.internal:<port>`). Refused in the open tier, where `**` would open
+  every host port. Don't open ports of host MCP servers that hold credentials without asking.
 - Discover what something needs (restricted tiers): run it, then `sbx policy log <name> --json`
   (`allowed`/`blocked`). Allow one host at a time, retry, record it with a reason in `policy/*.allow`.
   A method/path block on an allowed host is not shown as a new blocked host; check `sbx policy ls
@@ -121,6 +125,10 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 - `sbx-pi-new` mounts your skillshare source (`~/.config/skillshare/skills`, override with
   `SKILLSHARE_SOURCE`, empty to disable) read-only; `pi-session` runs `skillshare sync --all` on start.
   Edits on the host are live (symlinks); new skills appear on the next start or `skillshare sync --all`.
+- `--skills` adds the skills repo as a `--work` repo (`SBX_SKILLS_WORK` in the VM). Review its commits in
+  `sbx-done` like code: a merged skill is loaded by every later sandbox and by host agents.
+- `--nuget` (`HOST_NUGET=1`): host NuGet cache read-only via `NUGET_FALLBACK_PACKAGES`. Restore private
+  packages on the host first; never give the sandbox feed credentials.
 - Packages (pinned in `template/Dockerfile` `PI_PACKAGES`): claude-bridge, pi-subagents, context-mode,
   rpiv-todo, pi-tgrep (+ tgrep binary), pi-web-search (via `web-search.json` → pi's `anthropic`
   provider, reusing the Claude placeholder as `ANTHROPIC_OAUTH_TOKEN`). No MCP servers yet.

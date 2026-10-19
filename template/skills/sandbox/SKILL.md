@@ -62,6 +62,8 @@ The boundary is this VM, not the internet. Which tier you're on: `sbx`-side, so 
 
 Never reachable, in any tier: the operator's Mac (`host.docker.internal`, its localhost services), the
 LAN and other private ranges. Don't probe them, and don't use DNS tricks (`*.nip.io` etc.) to reach them.
+The one exception: ports listed in `$SBX_HOST_PORTS`, which the operator opened for this sandbox (e.g.
+11434 for Ollama). Use them at `http://host.docker.internal:<port>`; any other host port stays blocked.
 
 Blocked requests look like HTTP 403 from the proxy, `Empty reply from server`, TLS or "connection
 refused" errors, or NuGet/npm "unable to load the service index". When blocked, don't look for
@@ -80,7 +82,12 @@ workarounds (mirrors, raw IPs, other registries): tell the user the exact `host:
 ## Skills and rules
 
 The operator's skills are mounted read-only and synced at start (`skillshare sync --all`); edits on the
-host appear after `/reload`. Run `skillshare sync --all` if a skill seems missing. Don't edit them here.
+host appear after `/reload`. Run `skillshare sync --all` if a skill seems missing. Don't edit them there.
+
+If `$SBX_SKILLS_WORK` is set, the operator gave you a clone of the skills repo at that path. Write new
+skills or improvements there (one directory per skill with a `SKILL.md`) and commit on the current
+branch; the operator reviews and merges them. They take effect after that, not in this session. Without
+it, put proposed skill changes in your final summary.
 
 ## .NET
 
@@ -88,6 +95,9 @@ host appear after `/reload`. Run `skillshare sync --all` if a skill seems missin
   `net8.0` and `net10.0`. Telemetry and first-run output are off.
 - The NuGet cache (`~/.nuget/packages`) is pre-warmed for the template's test solution; restores of
   already-cached packages work even offline. New packages come from api.nuget.org.
+- If `$NUGET_FALLBACK_PACKAGES` is set, it's the operator's own NuGet cache, mounted read-only. Restore
+  uses packages from it without a feed, private ones included. A private package that's missing there
+  can't be restored here: ask the operator to restore it on the host, don't add feeds or credentials.
 - Prefer central package management (`Directory.Packages.props`) when the repo uses it; `dotnet add
   package` updates it for you.
 - Run tests with plain `dotnet test <project>`; run the fast unit tests before integration tests.

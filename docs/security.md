@@ -28,6 +28,10 @@ Host environment variables are not forwarded into the VM (`FOO=bar sbx exec …`
 - **Read-only mounts:** `--read` repos and the skills source. Untracked files in them (`.env`) are
   readable by the agent.
 - **Egress through the sbx proxy**, per network tier, with the gap below.
+- **Host ports you open** with `--host-port` ([below](#host-ports)).
+- **The host NuGet cache** with `--nuget`, read-only. The agent can read every package in it, private
+  ones included, and in the open tier could send them anywhere. It can't change them: a writable shared
+  cache would let it plant package build targets that run in your host builds.
 - **Herdr's resume command**, which is fixed (`sbx-pi-resume <name>`) and written by the host. The VM
   never gets the Herdr socket: it controls every pane on the host.
 
@@ -41,6 +45,17 @@ refused.
 Close it on the host with a per-process firewall rule (Little Snitch, LuLu, …) that denies the sbx daemon
 and proxy connections to RFC 1918, link-local, CGNAT and any VPN or overlay ranges you use. Add those
 ranges to `policy/private.deny` as well.
+
+## Host ports
+
+`--host-port <port>` (`HOST_PORTS`) lets the agent reach `host.docker.internal:<port>`, e.g. Ollama on
+11434. sbx sees such a request as `localhost:<port>`, and a deny always beats a more specific allow, so
+the scripts skip the `localhost` deny and allow each listed port. In the open tier `**` would then match
+every port on the host, including sbx's git daemons for other sandboxes and any MCP server bound to
+localhost, so the option is refused there; use `NET=restricted` or `NET=research`.
+
+Think about what a port exposes. Ollama answers model requests. A host MCP server acts with its own
+credentials, so an agent that can reach it has those powers.
 
 ## Rules the scripts enforce
 

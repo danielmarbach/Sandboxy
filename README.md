@@ -85,7 +85,7 @@ In a Herdr pane on the host:
 
 | Command | What it does |
 |---|---|
-| `sbx-task [--read <repo>]... [--work <repo>]... [--gh] <repo> <branch>` | Clone or fetch the repo, prepare the branch from origin, create the sandbox, open a Herdr tab with pi. Again: focus that tab. |
+| `sbx-task [--read <repo>]... [--work <repo>]... [--skills] [--nuget] [--host-port <port>]... [--gh] <repo> <branch>` | Clone or fetch the repo, prepare the branch from origin, create the sandbox, open a Herdr tab with pi. Again: focus that tab. |
 | `sbx-done <name>` | Show each repo's new commits, then diff / push / push + PR / merge / remove. Flags `--push --pr --merge --rm` for scripts. |
 | `sbx-pi-attach <name>`, `sbx-pi-resume <name>` | Attach to the sandbox's pi; start the VM and continue the last conversation. |
 | `scripts/rm-sandbox.sh <name>` | Remove a sandbox after its work is safe on the host. |
@@ -96,6 +96,15 @@ opens GitHub's token page pre-filled for the main and `--work` repos (pull reque
 contents read), asks for the token, and stores it as a proxy-only secret scoped to the sandbox: the agent
 can search, comment, edit PR descriptions and read CI logs with `gh`, but not push or merge
 ([architecture](docs/architecture.md#credentials)).
+
+- `--skills` adds your skills repo (the skillshare source) as a `--work` repo, so the agent can write
+  skills that come back for review through `sbx-done`.
+- `--nuget` mounts your NuGet cache read-only as a fallback package folder: packages you restored on the
+  host, private ones included, restore in the sandbox without a feed or credentials.
+- `--host-port 11434` lets the agent reach a service on your Mac, such as Ollama, at
+  `host.docker.internal:11434`. Only in the `restricted` and `research` tiers
+  ([why](docs/security.md#host-ports)).
+
 Environment knobs (`NET`, `SBX_PI_MODEL`, `SBX_MEMORY`, …) are listed at the top of each script.
 
 ## Layout

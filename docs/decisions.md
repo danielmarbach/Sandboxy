@@ -65,6 +65,22 @@ read-only.
 **Why:** sbx clone mode only covers the primary repo, and any other mount without `:ro` is read-write
 on the host. `sbx cp` leaves files the agent can't delete, so the scripts stream bundles.
 
+## Host resources: read-only and opt-in
+
+Other setups map the working folder, the NuGet cache, dotnet tooling and the agent's config directory
+into the container read-write, and allow the host's loopback. Here each of those is narrower:
+
+- **NuGet cache:** `--nuget` mounts it read-only as a fallback package folder. Restores reuse your
+  packages, private ones included, without a feed; new packages go to the VM's own cache. Host dotnet
+  tools aren't shared: they're macOS binaries, and a mismatched SDK makes agents try to "fix" the
+  sandbox's install.
+- **Host services:** `--host-port` per port, restricted tiers only ([security](security.md#host-ports)).
+- **Skills write-back:** through a clone of the skills repo and review, not a writable mount. A skill
+  is loaded by every later sandbox and by your host agent, so it gets the same review as code.
+- **Working folder and `~/.pi/agent`:** never writable. A writable `.git` lets the agent install hooks or
+  config (`core.fsmonitor`, `core.sshCommand`) that run on the host; a writable `~/.pi/agent` exposes
+  every stored login and lets the agent change extensions your host pi loads.
+
 ## Model access through pi-claude-bridge
 
 **Decision:** pi uses Claude through pi-claude-bridge (the canonical package, pinned), which runs Claude

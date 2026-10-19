@@ -3,7 +3,7 @@
 
 PROTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY_DIR="$PROTO_ROOT/policy"
-TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.6}"
+TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.7}"
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*" >&2; }
@@ -133,9 +133,13 @@ apply_policy() {
 
 # Network tiers (NET): open (default) = any public host; restricted = allowlist only;
 # research = restricted + read-only docs/GitHub. private.deny applies to every tier.
+net_tier() {
+  if [ -n "${RESEARCH:-}" ]; then echo research; else echo "${NET:-open}"; fi
+}
+
 policy_files_for_template() {
-  local tier=${NET:-open} files
-  [ -n "${RESEARCH:-}" ] && tier=research
+  local tier files
+  tier=$(net_tier)
   case "$tier" in
     open) echo "open.allow"; return ;;
     restricted|research) ;;
@@ -147,9 +151,10 @@ policy_files_for_template() {
   echo "$files"
 }
 
-apply_deny() {
-  local name=$1 host
+apply_deny() {  # <name> [host to skip]...
+  local name=$1 host; shift
   while read -r host _; do
+    case " $* " in *" $host "*) log "skipping deny $host"; continue ;; esac
     sbx policy deny network --sandbox "$name" "$host" >/dev/null 2>&1 || die "policy deny $host failed"
   done < <(policy_hosts "$POLICY_DIR/private.deny")
   log "deny host + private ranges (private.deny)"

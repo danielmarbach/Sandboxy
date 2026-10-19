@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build the sandbox templates, save each to a tar, and load it into sbx.
 # Usage: build.sh [pi-base|pi-dotnet|all]   (default: all)
-# Env:   TEMPLATE_VERSION (default 0.4.6)
+# Env:   TEMPLATE_VERSION (default 0.4.7)
 #        WARMUP_REPO=<path> refreshes warmup/ from that repo's project files before building
 set -euo pipefail
 
 cd "$(dirname "$0")"
 targets="${1:-all}"
-version="${TEMPLATE_VERSION:-0.4.6}"
+version="${TEMPLATE_VERSION:-0.4.7}"
 out="out"
 mkdir -p "$out"
 

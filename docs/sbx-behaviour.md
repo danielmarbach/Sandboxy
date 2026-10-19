@@ -98,6 +98,13 @@ re-check after upgrading.
   needs. A method or path block on an allowed host doesn't show up as a newly blocked host; check
   `sbx policy ls <name> --type http`.
 - HTTP method and path rules work (GET 200, POST 403 on the same host).
+- A request to `host.docker.internal:<port>` is matched as `localhost:<port>`; the `host.docker.internal`
+  rule doesn't decide it.
+- A deny beats a more specific allow: `deny localhost` + `allow localhost:11434` blocks 11434. Rules may
+  name a port (`localhost:11434`) or all ports (`localhost:*`), but not a range (`localhost:1-1000` is
+  rejected).
+- `**` matches single-label names like `localhost` too. Patterns need literal content: `*.*` and `*.**`
+  are rejected, so "every name with a dot" can't be expressed.
 - CIDR and host denies win over `allow **` for literal IPs and aliases, but **not for hostnames that
   resolve to private IPs** ([DNS rebinding](security.md#dns-rebinding)). Loopback through such names is
   refused.

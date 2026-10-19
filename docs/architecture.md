@@ -101,3 +101,6 @@ the internet. One gap remains: [DNS rebinding](security.md#dns-rebinding).
   credentials, commit don't push, which network tier it's on, how processes end.
 - `skills/operator` is for an agent on the host that creates, reviews, merges and removes sandboxes.
 - Your own skills can be mounted read-only from a skillshare source (`SKILLSHARE_SOURCE`); `pi-session` syncs them on start, and edits on the host are live.
+- To let the agent write skills, `sbx-task --skills` also gives it a clone of the skills repo (a `--work`
+  repo, path in `SBX_SKILLS_WORK`). New or changed skills come back as commits you review with
+  `sbx-done`; the read-only mount every sandbox loads only changes after you merge.
