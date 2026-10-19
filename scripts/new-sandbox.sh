@@ -4,8 +4,8 @@
 # Env:   TEMPLATE      template ref        (default docker.io/library/pi-dotnet-sbx:$TEMPLATE_VERSION)
 #        SBX_CPUS      vCPUs per sandbox   (default 4)
 #        SBX_MEMORY    memory per sandbox  (default 8g)
-#        SBX_PI_MODEL      e.g. claude-bridge/claude-opus-5-5 or openai-codex/gpt-5.5 (default: template's;
-#                      openai-codex/* needs scripts/codex-secret.sh)
+#        SBX_PI_MODEL      e.g. claude-bridge/claude-opus-5-5 or openai/gpt-6-sol (default: template's;
+#                      openai/* and openai-codex/* need scripts/chatgpt-secret.sh)
 #        NET           network tier: open (default, any public host) | restricted | research
 #        SKILLSHARE_SOURCE  host skills source mounted read-only (default ~/.config/skillshare/skills if present)
 #        READ_REPOS    space-separated host paths mounted read-only at the same path (live, untracked files visible)

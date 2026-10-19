@@ -3,7 +3,7 @@
 
 PROTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY_DIR="$PROTO_ROOT/policy"
-TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.7}"
+TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.8}"
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*" >&2; }

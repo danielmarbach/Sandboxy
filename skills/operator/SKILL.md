@@ -77,8 +77,9 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
   'sbx-pi-attach <name>'`; only into a pane at a shell prompt, `herdr pane get` first, else the text
   becomes a prompt to the running pi). It registers `sbx-pi-resume <name>` as the pane's resume command and starts
   a host-side follower that mirrors Herdr's screen-detected state (idle/working/blocked).
-- After `herdr server stop`/start or a reboot, attaching a client re-runs the resume command in each
-  pane (`[session] resume_agents_on_restore = true`).
+- After `herdr server stop`/start or a reboot, the starting server re-runs the resume command in each
+  pane (`[session] resume_agents_on_restore = true`); no client attach needed. A restart is quick enough
+  that sandboxes don't hit the 30 s auto-stop, so pi keeps running.
 - Remote: from another machine `herdr --remote <ssh-host>` (needs SSH key auth to this host); see
   `docs/remote-access.md`.
 - Over SSH, `sbx create`/`sbx secret` fail (no keychain). Run them in a Herdr pane instead: panes of a
@@ -144,11 +145,13 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 - Verify a sandbox: `sbx exec <name> bash -c 'echo ${CLAUDE_CODE_OAUTH_TOKEN:0:13}'` shows only the
   placeholder prefix. Plan windows: run pi with `CLAUDE_BRIDGE_DEBUG=1` and read `rate_limit_event`
   (`five_hour`/`seven_day` utilization, `isUsingOverage`) in `~/.pi/agent/claude-bridge.log`.
-- Codex (`openai-codex/*`, ChatGPT subscription): `scripts/codex-secret.sh`. First run: log in once with
-  `PI_CODING_AGENT_DIR=~/.config/sbx-codex pi` → `/login` (needs the user; never reuse their own pi
-  login, a refresh would log it out). Second run registers a `--command` custom secret for chatgpt.com.
-  401 from chatgpt.com: check `~/.local/libexec/sbx/codex-token` prints a token; re-run the script after
-  node/pi upgrades (absolute paths), then recreate sandboxes.
+- ChatGPT subscription: `scripts/chatgpt-secret.sh`. First run: log in once with
+  `PI_CODING_AGENT_DIR=~/.config/sbx-codex pi` → `/login` → "OpenAI (ChatGPT subscription)" (needs the
+  user; never reuse their own pi login, a refresh would log it out). Second run registers a `--command`
+  custom secret: api.openai.com for `openai/*` models (`gpt-6-*`, `gpt-5.6-*`; older ones are refused for
+  ChatGPT accounts), or chatgpt.com for a legacy "ChatGPT Plus/Pro" login (`openai-codex/*`). 401: check
+  `~/.local/libexec/sbx/openai-token` (or `codex-token`) prints a token; re-run the script after node/pi
+  upgrades (absolute paths), then recreate sandboxes.
 
 ## Recovery
 
@@ -161,5 +164,5 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 | pi on the wrong model | `pi-session` passes `--model` from `~/.pi/agent/sandbox-model`; fix that file. |
 | sbx misbehaves | `sbx diagnose`; `sbx daemon restart` (stops nothing on disk). |
 | Docker volume full in VM | `sbx exec <name> docker system prune -af`; raise `sandbox.disk.dockerVolume`. |
-| After host reboot | With `scripts/install-launch-agents.sh` the sbx daemon and Herdr server start at login; attach once (`herdr` or `herdr --remote`): panes resume. Without Herdr: `sbx-pi-resume <name>`. |
+| After host reboot | With `scripts/install-launch-agents.sh` the sbx daemon and Herdr server start at login and panes resume by themselves. Without Herdr: `sbx-pi-resume <name>`. |
 | `herdr --remote` asks to restart the server | Answer No. The server isn't detached (`herdr status server --json` → `detached_server_daemon`); re-run `scripts/install-launch-agents.sh --reload` on the host (works over SSH too; it ends every pane). |

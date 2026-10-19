@@ -87,21 +87,28 @@ into the container read-write, and allow the host's loopback. Here each of those
 Code with a subscription OAuth token. The token stays on the host; the VM sees a placeholder. Check that
 this use fits your Claude plan's terms.
 
-## Codex subscription through a refreshed custom secret
+## ChatGPT subscription through a refreshed custom secret
 
-**Decision:** pi's `openai-codex/*` models use the same placeholder-and-proxy pattern as Claude.
-`scripts/codex-secret.sh` registers a custom secret for `chatgpt.com` whose value comes from a helper on
-the host (`--command`, cached with `--refresh 15m`). The helper runs
-`pi auth print-bearer-token --provider openai-codex` against a pi login used only by sandboxes, so pi
-itself refreshes the token. Inside the VM, `pi-session` turns the placeholder into pi's Codex login with
-an expiry far in the future, so pi never tries to refresh it.
+**Decision:** pi's ChatGPT-backed models use the same placeholder-and-proxy pattern as Claude.
+`scripts/chatgpt-secret.sh` registers a custom secret whose value comes from a helper on the host
+(`--command`, cached with `--refresh 15m`). The helper runs `pi auth print-bearer-token` against a pi
+login used only by sandboxes, so pi itself refreshes the token. pi has two such logins, and the script
+registers whichever it finds:
 
-**Details that shaped it:**
+- **"OpenAI (ChatGPT subscription)", provider `openai`** (current): pi sends the token like an API key to
+  `api.openai.com`. The placeholder is plain (`sbx-openai-…` in `SBX_OPENAI_TOKEN`), and `pi-session`
+  passes it to pi as `OPENAI_API_KEY`. Verified with `openai/gpt-6-sol` and `openai/gpt-5.6-sol`; a wrong
+  token gets a 401. Older models such as `gpt-5.5` are refused for ChatGPT accounts.
+- **"OpenAI (ChatGPT Plus/Pro)", provider `openai-codex`** (legacy in pi): `openai-codex/*` models on
+  `chatgpt.com`. Inside the VM, `pi-session` turns the placeholder into pi's Codex login with an expiry far
+  in the future, so pi never tries to refresh it.
+
+**Details that shaped the legacy path:**
 - pi reads the ChatGPT account id from the access token's JWT payload on every request, so the placeholder
   is a JWT with the real account id (an identifier, not a secret) and a random "signature" from sbx's
   `{rand}`. pi decodes it with `atob`, which rejects base64url's `-` and `_`; the script pads the payload
   until its base64 contains neither.
-- The sandbox login is separate from your own pi or Codex login, because a refresh rotates the refresh
+- The sandbox login is separate from your own pi or Codex login (both paths), because a refresh rotates the refresh
   token and would log the other one out.
 - The proxy swaps the placeholder in pi's WebSocket upgrade as well as in plain HTTPS requests.
 

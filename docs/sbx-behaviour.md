@@ -86,7 +86,7 @@ re-check after upgrading.
 - Local kits (directory or `.zip`) don't get OAuth credential files or token swapping: the daemon logs
   "could not load agent artifact … spec.yml: file does not exist" and leaves the credential file empty.
   This works only for kits the daemon can reload by name (built-ins, OCI). A custom secret with
-  `--command` avoids kits altogether ([decisions](decisions.md#codex-subscription-through-a-refreshed-custom-secret)).
+  `--command` avoids kits altogether ([decisions](decisions.md#chatgpt-subscription-through-a-refreshed-custom-secret)).
 - `-t <template>` overrides a kit's image, and kits work with `--clone`.
 
 ## Network policy

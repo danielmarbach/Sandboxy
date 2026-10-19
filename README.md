@@ -19,7 +19,7 @@ sbx-done my-app-fix-retry                         # review, push / PR / merge as
 - **Clone mode:** the agent works on a private clone of your repo. You fetch its commits from a git
   daemon in the VM; nothing in the VM can push.
 - **Credentials stay on the host.** The VM holds placeholder tokens; the sbx proxy swaps in your Claude
-  subscription token for `api.anthropic.com` and, optionally, a ChatGPT token for `chatgpt.com`.
+  subscription token for `api.anthropic.com` and, optionally, a ChatGPT token for `api.openai.com`.
 - **Network:** "protect the host, not the internet". Public hosts are open by default; the host, LAN and
   private ranges are denied. Stricter allowlist tiers exist.
 - **Herdr** on the host owns one pane per sandbox, shows each agent's state, and resumes them after a
@@ -65,9 +65,10 @@ Details: [architecture](docs/architecture.md) · [security](docs/security.md) ·
    Don't store `sbx secret set github` or `sbx secret set anthropic`; the scripts refuse to run if either
    exists ([why](docs/sbx-behaviour.md#credentials)).
 
-   Optional, for pi's `openai-codex/*` models on a ChatGPT subscription: run `scripts/codex-secret.sh`.
-   The first run asks you to log in once with a pi login reserved for sandboxes; the second registers the
-   secret ([how it works](docs/decisions.md#codex-subscription-through-a-refreshed-custom-secret)).
+   Optional, for pi's `openai/*` models on a ChatGPT subscription: run `scripts/chatgpt-secret.sh`. The
+   first run asks you to log in once with a pi login reserved for sandboxes (pick "OpenAI (ChatGPT
+   subscription)"); the second registers the secret
+   ([how it works](docs/decisions.md#chatgpt-subscription-through-a-refreshed-custom-secret)).
 
 4. Put the commands on your PATH and configure Herdr:
 
@@ -112,7 +113,7 @@ Environment knobs (`NET`, `SBX_PI_MODEL`, `SBX_MEMORY`, …) are listed at the t
 
 | Path | What |
 |---|---|
-| `scripts/` | Host commands: `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `install-launch-agents.sh`, `codex-secret.sh` |
+| `scripts/` | Host commands: `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `install-launch-agents.sh`, `chatgpt-secret.sh` |
 | `template/` | Dockerfile (targets `pi-base`, `pi-dotnet`), `build.sh`, the in-VM launcher `bin/pi-session`, pi settings, tmux config, the workspace skill |
 | `kits/pi-sandbox/` | The sbx kit the sandboxes run (declares no credentials) |
 | `policy/` | Network allow/deny files, one reason per host |

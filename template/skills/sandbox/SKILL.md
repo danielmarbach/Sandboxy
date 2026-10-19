@@ -144,6 +144,7 @@ it, put proposed skill changes in your final summary.
 ## Models
 
 Default is `claude-bridge/claude-opus-5-5` (Claude subscription via Claude Code). Other
-`claude-bridge/*` models work. `openai-codex/*` models (ChatGPT subscription) work when the operator has
-set them up; `~/.pi/agent/auth.json` then holds a placeholder login that the proxy completes. Never try
-to log in or refresh tokens yourself; a 401 means the operator's side needs attention.
+`claude-bridge/*` models work. With a ChatGPT subscription set up by the operator, `openai/*` models
+work too (`openai/gpt-6-sol`, `openai/gpt-5.6-sol`; older ones are refused for ChatGPT accounts), or
+`openai-codex/*` for a legacy login. The credentials you see are placeholders the proxy completes. Never
+try to log in or refresh tokens yourself; a 401 means the operator's side needs attention.

@@ -63,9 +63,10 @@ The Claude subscription token lives in the sbx secret store on the host. The VM 
 to `api.anthropic.com`. pi talks to Claude through pi-claude-bridge, which runs Claude Code inside the
 VM. pi-web-search reuses the same placeholder through pi's `anthropic` provider.
 
-pi's `openai-codex/*` models (ChatGPT subscription) work the same way: a placeholder in `SBX_CODEX_TOKEN`,
-swapped on `chatgpt.com`. Its real value comes from a helper on the host that prints a fresh token from
-a pi login reserved for sandboxes ([decisions](decisions.md#codex-subscription-through-a-refreshed-custom-secret)).
+A ChatGPT subscription works the same way: pi's `openai/*` models get a placeholder in `OPENAI_API_KEY`,
+swapped on `api.openai.com` (the legacy `openai-codex/*` models: `SBX_CODEX_TOKEN` on `chatgpt.com`). Its
+real value comes from a helper on the host that prints a fresh token from a pi login reserved for
+sandboxes ([decisions](decisions.md#chatgpt-subscription-through-a-refreshed-custom-secret)).
 
 With `sbx-task --gh` the sandbox also gets `gh`: a fine-grained GitHub token you create for that task,
 scoped to the main and `--work` repos with pull requests and issues write and contents, metadata and

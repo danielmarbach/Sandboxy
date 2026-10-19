@@ -24,12 +24,13 @@ only apply when the sandbox is created.
 |---|---|---|
 | Herdr client detaches (laptop lid, network drop, `ctrl+b q`) | Keeps running | Kept |
 | `Ctrl-a d` in the sandbox pane (detaches the VM's tmux) | Stops ~30 s later if that was the last client | Kept |
-| Herdr server restart, host reboot | Stops | Kept; Herdr resumes each pane with `sbx-pi-resume` |
+| Herdr server restart | Keeps running: at start the server re-runs each pane's `sbx-pi-resume` within seconds, before the VM's 30 s auto-stop | Kept |
+| Host reboot | Stops | Kept; Herdr resumes each pane with `sbx-pi-resume` |
 | Host sleep | Suspended | Kept |
 | `rm-sandbox.sh` | Gone | Commits archived on the host; the VM's disk is gone |
 
 A sandbox switched to detached mode (`sbx run -d --name <name>`, see [below](#running-on-an-always-on-host))
-keeps running in the `Ctrl-a d` and Herdr-restart rows too: the VM no longer stops when its last client
+keeps running in the `Ctrl-a d` row too, and through a slow Herdr restart: the VM no longer stops when its last client
 leaves, so pi stays in its tmux session. A host reboot still stops it.
 
 After a resume, pi continues the last conversation (`pi --continue`). Work in progress inside the turn
@@ -40,8 +41,8 @@ that was running, and any processes the agent had started, are lost.
 1. Log in to the GUI session: the keychain, and with it the sbx credential proxy, needs it.
 2. The sbx daemon and the Herdr server start from their LaunchAgents (`scripts/install-launch-agents.sh`);
    without them, the sbx daemon starts on first CLI use and you start Herdr yourself.
-3. Attach one Herdr client, locally or with `herdr --remote`. Each pane re-runs `sbx-pi-resume <name>`, staggered by
-   `startup_per_agent_delay_ms` (`herdr/config.fragment.toml`).
+3. As the Herdr server starts, each pane re-runs `sbx-pi-resume <name>`, staggered by
+   `startup_per_agent_delay_ms` (`herdr/config.fragment.toml`). No client needs to be attached.
 4. `sbx exec` boots each VM (10–30 s); `pi-session` re-syncs skills and runs `pi --continue`.
 
 Without Herdr, `sbx-pi-resume <name>` in any terminal does the same. Containers inside the VM don't

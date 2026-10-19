@@ -42,10 +42,13 @@ env_args=()
 for v in "${unset_vars[@]}"; do env_args+=(-u "$v"); done
 # Same placeholder for pi's own anthropic provider (pi-web-search); the proxy swaps it on api.anthropic.com.
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && env_args+=("ANTHROPIC_OAUTH_TOKEN=$CLAUDE_CODE_OAUTH_TOKEN")
+# The host's ChatGPT login (scripts/chatgpt-secret.sh): pi's openai provider sends it like an API key, and
+# the proxy swaps the placeholder on api.openai.com.
+[ -n "${SBX_OPENAI_TOKEN:-}" ] && env_args+=("OPENAI_API_KEY=$SBX_OPENAI_TOKEN")
 # Per-sandbox GitHub token (SBX_GH=1 on the host): a placeholder the proxy swaps on api.github.com only.
 [ -n "${SBX_GH_TOKEN:-}" ] && env_args+=("GH_TOKEN=$SBX_GH_TOKEN")
 
-# The host's Codex custom secret (scripts/codex-secret.sh) gives this VM only a JWT-shaped placeholder;
+# The host's legacy Codex secret (scripts/chatgpt-secret.sh) gives this VM only a JWT-shaped placeholder;
 # the proxy swaps in a real token on chatgpt.com. A far expiry stops pi from refreshing it itself.
 if [ -n "${SBX_CODEX_TOKEN:-}" ]; then
   python3 - "$SBX_CODEX_TOKEN" "$HOME/.pi/agent/auth.json" <<'EOF' || echo "warning: could not set up openai-codex login" >&2
