@@ -28,6 +28,8 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 
 ## Daily flow (preferred)
 
+- `sandboxy` is the interactive front end for humans (menus, prints the equivalent command). It needs a
+  TTY and refuses to run without one: an agent on the host uses the commands below.
 - Start: `sbx-task [--read <repo>]... [--work <repo>]... [--skills] [--nuget] [--host-port <port>]... [--gh]
   <repo> <branch>` in a Herdr pane. `<repo>` is a
   path, a name under `~/Projects`, or `owner/repo` (cloned with gh). Fetches origin, prepares the branch on

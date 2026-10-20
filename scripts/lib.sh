@@ -26,6 +26,12 @@ import json, sys
 print(next(s for s in json.load(sys.stdin) if s["name"] == sys.argv[1])["workspaces"][0])' "$1"
 }
 
+# Default sandbox name for a task: <repo directory>-<branch>, lowercased, non-alphanumerics as hyphens, at most 48 characters.
+sandbox_default_name() {  # <repo> <branch>
+  printf '%s-%s' "$(basename "$1")" "$2" | tr '[:upper:]' '[:lower:]' |
+    sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' -e 's/-$//' | cut -c1-48 | sed 's/-$//'
+}
+
 # origin's default branch (e.g. main); falls back to the checked-out branch for repos without origin.
 default_branch() {
   local repo=$1 ref
@@ -48,6 +54,24 @@ herdr_tab_by_label() {
 import json, sys
 tabs = json.load(sys.stdin).get("result", {}).get("tabs", [])
 print(next((t["tab_id"] for t in tabs if t.get("label") == sys.argv[1]), ""))' "$1"
+}
+
+inside_herdr() { [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ]; }
+
+# Focuses the Herdr tab labelled <label>, or opens one in <cwd> that runs <cmd>.
+herdr_open() {  # <label> <cwd> <cmd...>
+  local label=$1 cwd=$2 tab pane; shift 2
+  tab=$(herdr_tab_by_label "$label")
+  if [ -n "$tab" ]; then
+    herdr tab focus "$tab" >/dev/null
+    log "focused existing tab $label"
+    return 0
+  fi
+  pane=$(herdr tab create --workspace "$HERDR_WORKSPACE_ID" --cwd "$cwd" --label "$label" --focus |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])')
+  sleep 0.5
+  herdr pane run "$pane" "$(printf '%q ' "$@")" >/dev/null
+  log "opened tab $label ($pane)"
 }
 
 # Runs <cmd> and kills it with all its descendants after <secs> (exit 124). Same process group on purpose,

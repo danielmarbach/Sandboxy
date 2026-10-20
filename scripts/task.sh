@@ -119,8 +119,7 @@ read_repos=() work_repos=()
 for s in ${read_specs[@]+"${read_specs[@]}"}; do read_repos+=("$(resolve_repo "$s")"); done
 for s in ${work_specs[@]+"${work_specs[@]}"}; do work_repos+=("$(resolve_repo "$s")"); done
 
-name=${args[2]:-$(printf '%s-%s' "$(basename "$repo")" "$branch" | tr '[:upper:]' '[:lower:]' |
-  sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' -e 's/-$//' | cut -c1-48 | sed 's/-$//')}
+name=${args[2]:-$(sandbox_default_name "$repo" "$branch")}
 
 # A sandbox's token covers only the repos selected on GitHub. Their selection can be edited there and the
 # token's value stays the same, so the secret stored in sbx keeps working.
@@ -186,7 +185,7 @@ add_work_repos() {
   log "added to $name: ${added[*]}; tell the agent to look in ~/work"
 }
 
-in_herdr() { [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] && [ -z "${SBX_TASK_HERE:-}" ]; }
+in_herdr() { inside_herdr && [ -z "${SBX_TASK_HERE:-}" ]; }
 
 if sandbox_exists "$name"; then
   log "sandbox $name exists"
@@ -223,15 +222,4 @@ else
 fi
 
 in_herdr || exec env "${cmd[@]}"
-
-tab=$(herdr_tab_by_label "$name")
-if [ -n "$tab" ]; then
-  herdr tab focus "$tab" >/dev/null
-  log "focused existing tab $name"
-  exit 0
-fi
-pane=$(herdr tab create --workspace "$HERDR_WORKSPACE_ID" --cwd "$repo" --label "$name" --focus |
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])')
-sleep 0.5
-herdr pane run "$pane" "$(printf '%q ' "${cmd[@]}")" >/dev/null
-log "opened tab $name ($pane)"
+herdr_open "$name" "$repo" "${cmd[@]}"

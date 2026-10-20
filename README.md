@@ -8,6 +8,7 @@ can push, and its work comes back as git commits you review, rewrite as your own
 Optionally it gets `gh` for PRs and issues through a per-sandbox token that dies with the sandbox.
 
 ```sh
+sandboxy                                          # guided menus; prints the commands below as it goes
 sbx-task --work ../shared-lib my-app fix/retry   # fetch, branch, create the VM, open a Herdr tab with pi
 sbx-done my-app-fix-retry                         # review, push / PR / merge as you, remove the VM
 ```
@@ -78,6 +79,8 @@ Details: [architecture](docs/architecture.md) · [security](docs/security.md) ·
    scripts/install-launch-agents.sh                          # optional: sbx daemon + Herdr server at login
    ```
 
+   Then run `sandboxy`: its menu checks this setup, offers fixes, and is the easiest way to start a task.
+
 5. Optional: give your host agent the operator skill, e.g. link `skills/operator` into
    `~/.agents/skills/sbx-operator`.
 
@@ -87,6 +90,7 @@ In a Herdr pane on the host:
 
 | Command | What it does |
 |---|---|
+| `sandboxy` | Guided menu: check setup, start a task, open/extend/deliver/remove a sandbox; prints the equivalent command. |
 | `sbx-task [--read <repo>]... [--work <repo>]... [--skills] [--nuget] [--host-port <port>]... [--gh] <repo> <branch>` | Clone or fetch the repo, prepare the branch from origin, create the sandbox, open a Herdr tab with pi. Again: focus that tab. |
 | `sbx-done <name>` | Show each repo's new commits, then diff / push / push + PR / merge / remove. Flags `--push --pr --merge --rm` for scripts. |
 | `sbx-pi-attach <name>`, `sbx-pi-resume <name>` | Attach to the sandbox's pi; start the VM and continue the last conversation. |
@@ -115,7 +119,7 @@ Environment knobs (`NET`, `SBX_PI_MODEL`, `SBX_MEMORY`, …) are listed at the t
 
 | Path | What |
 |---|---|
-| `scripts/` | Host commands: `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `install-launch-agents.sh`, `chatgpt-secret.sh` |
+| `scripts/` | Host commands: `wizard.sh`, `task.sh`, `done.sh`, `new-sandbox.sh`, `attach.sh`, `resume.sh`, `fetch-sandbox.sh`, `rm-sandbox.sh`, `herdr-report.sh`, `install-host.sh`, `install-launch-agents.sh`, `chatgpt-secret.sh` |
 | `template/` | Dockerfile (targets `pi-base`, `pi-dotnet`), `build.sh`, the in-VM launcher `bin/pi-session`, pi settings, tmux config, the workspace skill |
 | `kits/pi-sandbox/` | The sbx kit the sandboxes run (declares no credentials) |
 | `policy/` | Network allow/deny files, one reason per host |
