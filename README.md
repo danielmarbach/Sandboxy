@@ -93,7 +93,9 @@ In a Herdr pane on the host:
 | `scripts/rm-sandbox.sh <name>` | Remove a sandbox after its work is safe on the host. |
 
 `<repo>` is a path, a directory under `~/Projects` (`SBX_PROJECTS`), or `owner/repo` to clone. `--read`
-mounts another repo read-only; `--work` gives the agent its own clone of it on the same branch. `--gh`
+mounts another repo read-only; `--work` gives the agent its own clone of it on the same branch. Running
+`sbx-task --work <repo>` again for an existing sandbox adds the repo when a task grows mid-conversation,
+without restarting it. `--gh`
 opens GitHub's token page pre-filled for the main and `--work` repos (pull requests and issues write,
 contents read), asks for the token, and stores it as a proxy-only secret scoped to the sandbox: the agent
 can search, comment, edit PR descriptions and read CI logs with `gh`, but not push or merge

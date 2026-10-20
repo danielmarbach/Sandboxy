@@ -134,46 +134,12 @@ print("https://github.com/settings/personal-access-tokens/new?" + urllib.parse.u
   read -rs -p "token: " gh_token </dev/tty; echo >&2
   case "$gh_token" in github_pat_*) ;; *) die "that is not a fine-grained token (expected github_pat_...)" ;; esac
 
-  # GitHub's page defaults to "All repositories" once write permissions are pre-filled, and that token could
-  # act on every repo you can reach. /user/repos lists the account's repos, not the token's, so the test
-  # is a read of a private repo outside the task: 404 for a scoped token, 200 for an unscoped one. Public
-  # repos can't serve as the control; they read anonymously.
-  verdict=$(GH_PROBE_TOKEN=$gh_token python3 -I - "${slugs[@]}" <<'EOF'
-import json, os, sys, urllib.error, urllib.request
-tok, slugs = os.environ["GH_PROBE_TOKEN"], [s.lower() for s in sys.argv[1:]]
-def get(path):
-    req = urllib.request.Request("https://api.github.com" + path,
-        headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"})
-    try:
-        with urllib.request.urlopen(req) as r:
-            return r.status, json.load(r)
-    except urllib.error.HTTPError as e:
-        return e.code, None
-for s in slugs:
-    code, _ = get(f"/repos/{s}/pulls?per_page=1")
-    if code != 200:
-        print(f"MISSING {s} {code}"); sys.exit(0)
-controls = []
-for page in range(1, 11):
-    code, batch = get(f"/user/repos?per_page=100&affiliation=owner,collaborator,organization_member&page={page}")
-    if code != 200:
-        print(f"ERR {code}"); sys.exit(0)
-    controls += [r["full_name"] for r in batch if r["private"] and r["full_name"].lower() not in slugs]
-    if len(batch) < 100 or controls:
-        break
-# Same owner first: a user-owned token can't reach org repos anyway.
-controls.sort(key=lambda n: n.split("/")[0].lower() != slugs[0].split("/")[0])
-if not controls:
-    print("UNKNOWN"); sys.exit(0)
-code, _ = get(f"/repos/{controls[0]}/pulls?per_page=1")
-print(("ALL " if code == 200 else "SCOPED ") + controls[0])
-EOF
-)
+  verdict=$(gh_token_probe "$gh_token" "${slugs[@]}")
   case "$verdict" in
     MISSING*) set -- $verdict; die "the token can't reach $2 (HTTP $3); revoke it and create one that selects it" ;;
     ERR*) die "GitHub rejected the token ($verdict)" ;;
     ALL*) die "the token reaches repos beyond this task (${verdict#ALL }): it was created for all repositories; revoke it and create one with 'Only select repositories'" ;;
-    UNKNOWN) log "warning: no private repo outside the task to probe with, so the token's repository scope is unverified" ;;
+    UNKNOWN) log "warning: no repo outside the task to probe with, so the token's repository scope is unverified" ;;
     SCOPED*) log "token reaches ${slugs[*]} and not ${verdict#SCOPED }" ;;
     *) die "unexpected probe result: $verdict" ;;
   esac
@@ -212,33 +178,7 @@ sbx exec "$name" bash -c '
   echo "clone at $WORKSPACE_DIR on branch $(git branch --show-current)"
 ' _ "$branch"
 
-for r in ${work_repos[@]+"${work_repos[@]}"}; do
-  base=$(basename "$r")
-  bundle=$(mktemp -t "sbx-$name-$base").bundle
-  git -C "$r" bundle create -q "$bundle" HEAD --branches --tags
-  # Streamed over stdin: `sbx cp` would leave a file owned by the host uid that the agent can't delete.
-  sbx exec -i "$name" bash -c 'mkdir -p "$HOME/.cache" && cat > "$HOME/.cache/seed-$1.bundle"' _ "$base" < "$bundle"
-  rm -f "$bundle"
-  sbx exec "$name" bash -c '
-    set -e
-    dest="$HOME/work/$1"
-    [ ! -e "$dest" ] || { echo "~/work/$1 already exists (two WORK_REPOS with the same name?)" >&2; exit 1; }
-    mkdir -p "$HOME/work"
-    git clone -q "$HOME/.cache/seed-$1.bundle" "$dest" && rm "$HOME/.cache/seed-$1.bundle"
-    cd "$dest"
-    # Switch while the bundle is still origin, so a branch that exists on the host is picked up.
-    if [ -n "$3" ]; then
-      git switch -q --no-guess "$3" 2>/dev/null ||
-        { git show-ref -q --verify "refs/remotes/origin/$3" && git switch -q --no-track -c "$3" "origin/$3"; } ||
-        git switch -q -c "$3"
-    fi
-    git remote remove origin
-    git config sbx.hostPath "$2"
-    git config user.name "pi ($SANDBOX_NAME)"
-    git config user.email "$SANDBOX_NAME@sandbox.invalid"
-    echo "work repo ~/work/$1 (from $2) on branch $(git branch --show-current)"
-  ' _ "$base" "$r" "$branch"
-done
+for r in ${work_repos[@]+"${work_repos[@]}"}; do seed_work_repo "$name" "$r" "$branch"; done
 
 if [ -n "${SBX_PI_MODEL:-}" ]; then
   # Unqualified ids are ambiguous once pi's own anthropic provider is authenticated too.

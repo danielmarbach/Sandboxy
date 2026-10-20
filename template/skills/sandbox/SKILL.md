@@ -49,6 +49,11 @@ engine. The operator works on the host and reviews what you commit.
 - Extra **read-only** repos are mounted at their host paths (`findmnt -t virtiofs`); read, grep, and
   build copies in /tmp, but never try to write or remount them.
 - For a coordinated change, keep commits per repo small and name the related commit in each message.
+- If the task needs a repo you don't have, stop and ask the operator to add it, with the exact command:
+  `sbx-task --work <repo> <main repo> <branch> $SANDBOX_NAME` (your branch: `git branch --show-current`,
+  main repo: `basename $WORKSPACE_DIR`). It appears at `~/work/<repo>` while you keep running. Don't
+  suggest doing the work on the host instead, and don't clone it from GitHub to change it: that copy
+  can't come back for review.
 
 ## Network
 

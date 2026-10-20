@@ -65,6 +65,14 @@ read-only.
 **Why:** sbx clone mode only covers the primary repo, and any other mount without `:ro` is read-write
 on the host. `sbx cp` leaves files the agent can't delete, so the scripts stream bundles.
 
+`--work` repos can also be added to a running sandbox (`sbx-task --work` on an existing one). A task that
+grows to more repos would otherwise move to the host, outside the boundary, or start over in a new sandbox
+without its conversation. It needs no new mechanism: the bundle path is the same, and `fetch-sandbox.sh`
+and `sbx-done` list `~/work` when they run. A fine-grained token's repository selection can be edited on
+GitHub and keeps its value, so the stored secret and the revocation on removal still work; the scope
+probe runs again afterwards. Verified 2026-10-20: a public org repo added to a running sandbox of a
+private one, the token edited on GitHub, and the VM's placeholder then reached it through the proxy.
+
 ## Host resources: read-only and opt-in
 
 Other setups map the working folder, the NuGet cache, dotnet tooling and the agent's config directory
@@ -182,11 +190,13 @@ read-only `--read` mounts get nothing; their files are mounted anyway. gh's Grap
 path, so network policy can't separate reads from writes; the token's permissions are the boundary
 (`policy/github-api.allow`). Repository selection can't be pre-filled on GitHub's token page, so creating
 a sandbox with `--gh` has one browser step, and with write permissions pre-filled the page defaults to
-"All repositories". `new-sandbox.sh` therefore probes the token before storing it: each task repo must
-answer a PR list, and a private repo outside the task must not (404 for a scoped token, 200 for an
-unscoped one). `/user/repos` is no use for this: it lists the account's repos whatever the token's
-scope (657 for a one-repo token). Without a private repo outside the task the scope stays unverified,
-with a warning. `gh pr edit` and `gh issue edit` fail with fine-grained tokens
+"All repositories". `new-sandbox.sh` therefore probes the token before storing it, and `sbx-task --work`
+again when a repo joins: it asks to open a pull request with an empty body, which creates nothing and
+answers 422 where the token reaches and 403 where it doesn't. Each task repo must answer 422, and a
+public repo of the same owner outside the task must answer 403. Reads can't do this: a public repo
+answers a PR list for any token, so a public task repo missing from the selection passed the first
+version of the probe (found 2026-10-20). Without a repo outside the task the scope
+stays unverified, with a warning. `gh pr edit` and `gh issue edit` fail with fine-grained tokens
 because gh queries classic project cards, for which no fine-grained permission exists; the REST
 `PATCH` works and the sandbox skill says so.
 

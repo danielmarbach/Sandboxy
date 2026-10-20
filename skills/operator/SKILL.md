@@ -69,6 +69,7 @@ Repo root: `scripts/`, `policy/`, `kits/`, `template/`. Entry points on PATH
 |---|---|
 | Research across repos | `READ_REPOS="~/Projects/a ~/Projects/b" sbx-pi-new …`: forced `:ro`, live, at the host path. Untracked files (`.env`) are readable. Never pass extra paths to `sbx create` without `:ro`: sbx mounts them read-write onto the host. |
 | One agent, coordinated change | `WORK_REPOS="~/Projects/lib ~/Projects/app"`: committed history bundled into `~/work/<repo>` (no untracked files). Bring work back with `scripts/fetch-sandbox.sh <name>` (primary + every work repo → `refs/sandboxes/<name>/*`). |
+| The agent needs another repo mid-task | `sbx-task --work <repo> <main repo> <branch> [name]` on the existing sandbox (`NO_ATTACH=1` to skip attaching): seeds `~/work/<repo>` while pi runs, skips repos already there, and if the sandbox has a GitHub token, waits until you add the repo to it on GitHub and re-probes the scope. Then tell the agent. Don't move the work to the host. |
 | Independent agents per repo | One sandbox per repo, one Herdr pane each; drive from the host: `herdr agent prompt <pane> "…" --wait --timeout 600000`, then `herdr pane read <pane> --source recent`. Sandboxes can't reach each other. |
 
 ## Herdr

@@ -8,7 +8,8 @@
 #   <repo>         a path, a directory name under $SBX_PROJECTS (default ~/Projects), or owner/repo to clone
 #   --read <repo>  also mount <repo> read-only and live (READ_REPOS); a clean checkout is fast-forwarded first
 #   --work <repo>  also give the agent a private clone at ~/work/<repo> on the same branch (WORK_REPOS);
-#                  sbx-done delivers it together with the main repo
+#                  sbx-done delivers it together with the main repo. On an existing sandbox it adds the repo
+#                  and asks you to add it to the sandbox's GitHub token, if it has one
 #   --skills       also give the agent a clone of your skills repo (the skillshare source) to write skills into;
 #                  they come back through sbx-done like any --work repo
 #   --nuget        mount the host NuGet cache read-only as a fallback package folder (HOST_NUGET=1);
@@ -19,6 +20,7 @@
 #                  fine-grained token that can't push (SBX_GH=1; expiry days in SBX_GH_DAYS, default 7)
 #   [name]         sandbox name (default <repo>-<branch>, lowercased, non-alphanumerics as hyphens)
 # Env:   BASE          start point for a new branch in the main repo (default origin/<default branch>)
+#        NO_ATTACH=1   create the sandbox or add the --work repos, don't attach
 #        SBX_TASK_HERE=1  attach in this terminal even inside Herdr
 #        plus everything new-sandbox.sh reads (NET, TEMPLATE, SBX_PI_MODEL, ...)
 set -euo pipefail
@@ -26,14 +28,14 @@ here=$(dirname "$(readlink -f "$0")")
 source "$here/lib.sh"
 
 usage="usage: $0 [--read <repo>]... [--work <repo>]... [--skills] [--nuget] [--host-port <port>]... [--gh] <repo> <branch> [name]"
-read_specs=() work_specs=() args=()
+read_specs=() work_specs=() args=() skills_flag=
 while [ $# -gt 0 ]; do
   case "$1" in
     --read) [ $# -ge 2 ] || die "$usage"; read_specs+=("$2"); shift 2 ;;
     --work) [ $# -ge 2 ] || die "$usage"; work_specs+=("$2"); shift 2 ;;
     --skills) skills=$(git -C "${SKILLSHARE_SOURCE:-$HOME/.config/skillshare/skills}" rev-parse --show-toplevel 2>/dev/null) ||
                 die "--skills: the skillshare source isn't in a git repo"
-              work_specs+=("$skills"); shift ;;
+              work_specs+=("$skills"); skills_flag=1; shift ;;
     --nuget) export HOST_NUGET=1; shift ;;
     --host-port) [ $# -ge 2 ] || die "$usage"; export HOST_PORTS="${HOST_PORTS:+$HOST_PORTS }$2"; shift 2 ;;
     --gh) export SBX_GH=1; shift ;;
@@ -120,12 +122,79 @@ for s in ${work_specs[@]+"${work_specs[@]}"}; do work_repos+=("$(resolve_repo "$
 name=${args[2]:-$(printf '%s-%s' "$(basename "$repo")" "$branch" | tr '[:upper:]' '[:lower:]' |
   sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' -e 's/-$//' | cut -c1-48 | sed 's/-$//')}
 
+# A sandbox's token covers only the repos selected on GitHub. Their selection can be edited there and the
+# token's value stays the same, so the secret stored in sbx keeps working.
+gh_token_cover() {  # <host repo>...: every repo of the sandbox, main repo first
+  local tok r s slugs=() verdict msg reply opened=
+  tok=$(gh_token_read "$name")
+  if [ -z "$tok" ]; then
+    [ -z "${SBX_GH:-}" ] || log "warning: $name has no GitHub token; --gh only applies when the sandbox is created"
+    return 0
+  fi
+  for r in "$@"; do
+    s=$(github_slug "$r") || true
+    if [ -z "$s" ]; then log "warning: $r has no github.com origin; not covered by the token"
+    elif [ ${#slugs[@]} -gt 0 ] && [ "${s%%/*}" != "${slugs[0]%%/*}" ]; then
+      log "warning: a fine-grained token has one resource owner; $s is not covered"
+    else slugs+=("$s"); fi
+  done
+  [ ${#slugs[@]} -gt 0 ] || return 0
+  while :; do
+    verdict=$(gh_token_probe "$tok" "${slugs[@]}")
+    case "$verdict" in
+      SCOPED*) log "token reaches ${slugs[*]} and not ${verdict#SCOPED }"; return 0 ;;
+      UNKNOWN) log "warning: no repo outside the task to probe with, so the token's repository scope is unverified"; return 0 ;;
+      MISSING*) set -- $verdict; msg="add $2 under 'Only select repositories'" ;;
+      ALL*) msg="it now reaches repos beyond this task (${verdict#ALL }); switch it back to 'Only select repositories'" ;;
+      *) log "warning: GitHub rejected the token ($verdict); gh won't work on the added repos"; return 0 ;;
+    esac
+    [ -r /dev/tty ] || { log "warning: GitHub token 'sbx $name': $msg (no terminal to wait in)"; return 0; }
+    log "GitHub token 'sbx $name': $msg, then save"
+    log "https://github.com/settings/personal-access-tokens"
+    [ -n "$opened" ] || { command -v open >/dev/null && open "https://github.com/settings/personal-access-tokens"; opened=1; }
+    # Skipping is fine for a missing repo, never for a token that reaches everything.
+    case "$verdict" in
+      MISSING*) read -r -p "Enter when saved, or 'skip' to leave gh off for $2: " reply </dev/tty
+                [ "$reply" != skip ] || { log "warning: gh won't work on $2"; return 0; } ;;
+      *) read -r -p "Enter when saved: " reply </dev/tty ;;
+    esac
+  done
+}
+
+# Work repos can join a sandbox later: fetch-sandbox.sh and sbx-done list ~/work when they run.
+add_work_repos() {
+  local listing primary_branch r added=() hosts=()
+  # First line: the main repo's branch; then the host path of each work repo already there.
+  listing=$(sbx exec "$name" bash -c 'git -C "$WORKSPACE_DIR" branch --show-current
+    for d in "$HOME"/work/*/; do [ -d "$d/.git" ] && git -C "$d" config sbx.hostPath; done; true')
+  primary_branch=$(head -n 1 <<< "$listing")
+  while IFS= read -r r; do [ -n "$r" ] && hosts+=("$r"); done < <(tail -n +2 <<< "$listing")
+  [ "$primary_branch" = "$branch" ] ||
+    log "warning: the main repo of $name is on $primary_branch; added repos get $branch"
+  for r in "${work_repos[@]}"; do
+    if printf '%s\n' ${hosts[@]+"${hosts[@]}"} | grep -qxF "$r"; then continue; fi
+    fetch_origin "$r"
+    prepare_branch "$r" "$branch" ""
+    seed_work_repo "$name" "$r" "$branch"
+    added+=("$r") hosts+=("$r")
+  done
+  # Checked even when nothing was added, so running the command again repairs the token's coverage.
+  gh_token_cover "$(sandbox_primary_repo "$name")" "${hosts[@]}"
+  [ ${#added[@]} -gt 0 ] || return 0
+  [ -z "$skills_flag" ] ||
+    log "warning: the skills clone is in ~/work, but SBX_SKILLS_WORK is only set when a sandbox is created"
+  log "added to $name: ${added[*]}; tell the agent to look in ~/work"
+}
+
 in_herdr() { [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] && [ -z "${SBX_TASK_HERE:-}" ]; }
 
 if sandbox_exists "$name"; then
-  log "sandbox $name exists; attaching"
-  [ ${#read_repos[@]} -eq 0 ] && [ ${#work_repos[@]} -eq 0 ] && [ -z "${SBX_GH:-}" ] && [ -z "${HOST_NUGET:-}${HOST_PORTS:-}" ] ||
-    log "warning: --read/--work/--skills/--nuget/--host-port/--gh only apply when the sandbox is created; remove it to change them"
+  log "sandbox $name exists"
+  [ ${#read_repos[@]} -eq 0 ] && [ -z "${HOST_NUGET:-}${HOST_PORTS:-}" ] ||
+    log "warning: --read/--nuget/--host-port only apply when the sandbox is created; remove it to change them"
+  if [ ${#work_repos[@]} -gt 0 ]; then add_work_repos
+  elif [ -n "${SBX_GH:-}" ]; then gh_token_cover "$(sandbox_primary_repo "$name")"; fi
+  [ -z "${NO_ATTACH:-}" ] || exit 0
   cmd=(sbx-pi-attach "$name")
 else
   fetch_origin "$repo"

@@ -48,12 +48,13 @@ if configured ([signing](signing.md)), and pushes or merges with your own creden
 ## More than one repo
 
 Clone mode covers only the primary repo, and an extra path passed to `sbx create` without `:ro` is
-mounted read-write onto the host. So there are three shapes:
+mounted read-write onto the host. So there are three shapes, and a task can grow into the second:
 
 | Need | How |
 |---|---|
 | Research across repos | `--read <repo>` (`READ_REPOS`): a live read-only mount at the host path. Untracked files such as `.env` are readable, so choose these repos with care. |
 | One agent, coordinated change | `--work <repo>` (`WORK_REPOS`): the host bundles the committed history and streams it into `~/work/<repo>`; `sbx-done` and `fetch-sandbox.sh` stream the branches back. No host mount, no untracked files. |
+| The task grows to more repos | Run `sbx-task --work <repo> <main repo> <branch> [name]` again for the existing sandbox: it seeds `~/work/<repo>` the same way while pi keeps running, and asks you to add the repo to the sandbox's GitHub token if it has one. `--read` can't be added later; sbx fixes mounts at creation. |
 | Independent agents per repo | One sandbox and Herdr pane per repo. Sandboxes can't reach each other; coordinate from the host, e.g. `herdr agent prompt <pane> "…" --wait`. |
 
 ## Credentials

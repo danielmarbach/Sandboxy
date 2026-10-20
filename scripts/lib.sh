@@ -3,7 +3,7 @@
 
 PROTO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY_DIR="$PROTO_ROOT/policy"
-TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.8}"
+TEMPLATE_VERSION="${TEMPLATE_VERSION:-0.4.9}"
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*" >&2; }
@@ -109,6 +109,76 @@ try:
 except urllib.error.HTTPError as e:
     print(f"revoke: HTTP {e.code} {e.read()[:200].decode(errors='replace')}", file=sys.stderr); sys.exit(1)
 EOF
+}
+
+# Checks a fine-grained token against the task's repos. Reads prove nothing, since public repos answer any
+# token, so it asks to open a pull request with an empty body: 422 (fields missing) where the token reaches,
+# 403 where it doesn't, and nothing is created either way. The control is a public repo of the same owner
+# outside the task: it answers 422 only to a token created for "All repositories", which GitHub's page
+# defaults to once write permissions are pre-filled.
+# Prints MISSING <slug> <code> | ERR <code> | ALL <repo> | SCOPED <repo> | UNKNOWN.
+gh_token_probe() {  # <token> <owner/repo>...
+  local tok=$1; shift
+  GH_PROBE_TOKEN=$tok python3 -I - "$@" <<'EOF'
+import json, os, sys, urllib.error, urllib.request
+tok, slugs = os.environ["GH_PROBE_TOKEN"], sys.argv[1:]
+def call(method, path, body=None):
+    req = urllib.request.Request("https://api.github.com" + path, method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+def write_probe(slug):
+    return call("POST", f"/repos/{slug}/pulls", {})[0]
+for s in slugs:
+    code = write_probe(s)
+    if code == 401:
+        print(f"ERR {code}"); sys.exit(0)
+    if code != 422:
+        print(f"MISSING {s} {code}"); sys.exit(0)
+code, repos = call("GET", f"/users/{slugs[0].split('/')[0]}/repos?per_page=100&sort=pushed")
+if code != 200:
+    print(f"ERR {code}"); sys.exit(0)
+# Archived repos refuse every write, so they'd always look out of reach.
+task = {s.lower() for s in slugs}
+controls = [r["full_name"] for r in repos if not r["archived"] and r["full_name"].lower() not in task]
+if not controls:
+    print("UNKNOWN"); sys.exit(0)
+print(("ALL " if write_probe(controls[0]) == 422 else "SCOPED ") + controls[0])
+EOF
+}
+
+# Gives a sandbox a private clone of a host repo at ~/work/<repo> on <branch>: committed history only,
+# streamed as a bundle because `sbx cp` would leave a file owned by the host uid that the agent can't delete.
+seed_work_repo() {  # <sandbox> <host repo> <branch or empty>
+  local name=$1 r=$2 b=$3 base bundle
+  base=$(basename "$r")
+  bundle=$(mktemp -t "sbx-$name-$base").bundle
+  git -C "$r" bundle create -q "$bundle" HEAD --branches --tags
+  sbx exec -i "$name" bash -c 'mkdir -p "$HOME/.cache" && cat > "$HOME/.cache/seed-$1.bundle"' _ "$base" < "$bundle"
+  rm -f "$bundle"
+  sbx exec "$name" bash -c '
+    set -e
+    dest="$HOME/work/$1"
+    [ ! -e "$dest" ] || { echo "~/work/$1 already exists (two work repos with the same name?)" >&2; exit 1; }
+    mkdir -p "$HOME/work"
+    git clone -q "$HOME/.cache/seed-$1.bundle" "$dest" && rm "$HOME/.cache/seed-$1.bundle"
+    cd "$dest"
+    # Switch while the bundle is still origin, so a branch that exists on the host is picked up.
+    if [ -n "$3" ]; then
+      git switch -q --no-guess "$3" 2>/dev/null ||
+        { git show-ref -q --verify "refs/remotes/origin/$3" && git switch -q --no-track -c "$3" "origin/$3"; } ||
+        git switch -q -c "$3"
+    fi
+    git remote remove origin
+    git config sbx.hostPath "$2"
+    git config user.name "pi ($SANDBOX_NAME)"
+    git config user.email "$SANDBOX_NAME@sandbox.invalid"
+    echo "work repo ~/work/$1 (from $2) on branch $(git branch --show-current)"
+  ' _ "$base" "$r" "$b"
 }
 
 # Prints "host [methods] [path]" lines from a policy file: comments and blank lines stripped.
